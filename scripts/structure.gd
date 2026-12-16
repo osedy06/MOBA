@@ -4,6 +4,7 @@ extends Node3D
 
 const GD := preload("res://scripts/game_data.gd")
 const V := preload("res://scripts/visuals.gd")
+const Amb := preload("res://scripts/ambience.gd")
 
 var game: Node
 var team := 0
@@ -74,13 +75,45 @@ func _build_visual() -> void:
 		V.box(_visual, Vector3(0.9, 0.25, 0.2), glow, Vector3(0, 9.4, 0.72))
 		var blade := V.box(_visual, Vector3(0.4, 6.0, 0.15), glow, Vector3(3.2, 7.0, 1.4))
 		blade.rotation_degrees = Vector3(30, 0, 0)
-		# Mira hacia el centro del mapa.
+		# Detalles de facción: cristales cuánticos (azul) o llamas de forja (rojo).
+		if team == 0:
+			var cm := V.mat(Color(0.45, 0.85, 1.0), 3.0)
+			for side in [-1.0, 1.0]:
+				for k in 3:
+					var cr := CylinderMesh.new()
+					cr.top_radius = 0.0
+					cr.bottom_radius = 0.35 - k * 0.07
+					cr.height = 2.2 - k * 0.45
+					cr.radial_segments = 6
+					var mi := V.mesh(_visual, cr, cm, Vector3(side * (2.4 + k * 0.35), 9.0 + cr.height * 0.4, -0.3 + k * 0.3))
+					mi.rotation_degrees = Vector3(-15.0 + k * 10.0, 0, -side * (15.0 + k * 12.0))
+			var crown := CylinderMesh.new()
+			crown.top_radius = 0.0
+			crown.bottom_radius = 0.4
+			crown.height = 2.0
+			crown.radial_segments = 6
+			V.mesh(_visual, crown, cm, Vector3(0, 11.0, 0))
+		else:
+			var fm := V.mat(Color(1.0, 0.45, 0.12), 4.0)
+			for side in [-1.0, 1.0]:
+				var horn := CylinderMesh.new()
+				horn.top_radius = 0.0
+				horn.bottom_radius = 0.3
+				horn.height = 1.8
+				horn.radial_segments = 6
+				var h := V.mesh(_visual, horn, armor, Vector3(side * 0.7, 10.6, 0))
+				h.rotation_degrees = Vector3(0, 0, -side * 30.0)
+				Amb.fire(_visual, Vector3(side * 2.4, 8.7, 0), 1.6)
+			V.box(_visual, Vector3(2.0, 1.2, 0.1), fm, Vector3(0, 5.6, 1.12))
+			Amb.fire(_visual, Vector3(0, 10.2, 0), 1.3)
+		# Gigante sobre su pedestal, mirando hacia el centro del mapa.
+		_visual.scale = Vector3.ONE * 1.5
 		_visual.rotation.y = atan2(-position.x, -position.z)
-		_muzzle_y = 8.0
-		var sh_mat := V.mat(Color(c, 0.18), 1.5, true)
-		_shield = V.sphere(self, 6.5, sh_mat, Vector3(0, 4.0, 0))
+		_muzzle_y = 12.0
+		var sh_mat := V.mat(Color(c, 0.15), 1.5, true)
+		_shield = V.sphere(self, 9.0, sh_mat, Vector3(0, 6.0, 0))
 		_bar = V.HpBar.new(5.0, c)
-		_bar.position = Vector3(0, 12.0, 0)
+		_bar.position = Vector3(0, 18.5, 0)
 	add_child(_bar)
 	_bar.set_ratio(1.0)
 
@@ -119,7 +152,7 @@ func _process(_delta: float) -> void:
 	_bar.set_ratio(hp / max_hp)
 	_bar.visible = not destroyed
 	if destroyed:
-		_visual.position.y = move_toward(_visual.position.y, -3.0 if kind == "torre" else -5.0, _delta * 2.0)
+		_visual.position.y = move_toward(_visual.position.y, -6.0 if kind == "torre" else -14.0, _delta * 3.0)
 	if _shield:
 		_shield.visible = is_invulnerable() and not destroyed
 

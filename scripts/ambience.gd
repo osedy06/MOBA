@@ -34,7 +34,7 @@ static func _environment(parent: Node3D) -> void:
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.44, 0.45, 0.54)
+	env.ambient_light_color = Color(0.5, 0.5, 0.55)
 	env.ambient_light_energy = 0.75
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
@@ -75,7 +75,7 @@ static func _environment(parent: Node3D) -> void:
 		env.ssr_fade_out = 2.0
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_density = 0.012
-		env.volumetric_fog_albedo = Color(0.65, 0.65, 0.85)
+		env.volumetric_fog_albedo = Color(0.75, 0.75, 0.85)
 		env.volumetric_fog_anisotropy = 0.5
 		env.volumetric_fog_length = 90.0
 		env.volumetric_fog_ambient_inject = 0.15
@@ -262,3 +262,49 @@ static func core_effects(parent: Node3D, center: Vector3, color: Color) -> void:
 	pm.scale_max = 1.2
 	pm.color_ramp = _fade(Color(color.lerp(Color.WHITE, 0.35), 0.9))
 	_particles(parent, center + Vector3(0, 0.4, 0), 220, 3.0, pm, 0.25, 1.3)
+
+
+## Fuego de brasero o de forja: llamas que suben y se apagan.
+static func fire(parent: Node3D, pos: Vector3, size: float) -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.3 * size
+	pm.direction = Vector3.UP
+	pm.spread = 12.0
+	pm.initial_velocity_min = 1.2 * size
+	pm.initial_velocity_max = 2.4 * size
+	pm.gravity = Vector3(0, 1.5, 0)
+	pm.damping_min = 1.0
+	pm.damping_max = 2.0
+	pm.scale_min = 0.7
+	pm.scale_max = 1.3
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1.0))
+	curve.add_point(Vector2(1, 0.2))
+	var ct := CurveTexture.new()
+	ct.curve = curve
+	pm.scale_curve = ct
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.85, 0.4, 1.0))
+	g.set_color(1, Color(0.8, 0.1, 0.0, 0.0))
+	g.add_point(0.4, Color(1.0, 0.45, 0.1, 0.9))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	_particles(parent, pos, 40, 0.8, pm, 0.55 * size, 1.6)
+
+
+## Cascada de energía que cae al vacío desde el borde de una plataforma.
+static func cascade(parent: Node3D, pos: Vector3, outward: Vector3, color: Color) -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(1.0, 0.05, 1.0)
+	pm.direction = (outward * 0.4 + Vector3.DOWN).normalized()
+	pm.spread = 6.0
+	pm.initial_velocity_min = 1.0
+	pm.initial_velocity_max = 2.0
+	pm.gravity = Vector3(0, -7.0, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	pm.color_ramp = _fade(Color(color.lightened(0.3), 0.9))
+	_particles(parent, pos, 90, 1.6, pm, 0.3, 1.6)

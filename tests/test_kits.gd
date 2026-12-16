@@ -31,6 +31,7 @@ func _run() -> void:
 	var f = g.heroes()[1]
 	for h in [d, f]:
 		h.is_bot = false
+		h.order_stop() # el bot pudo haber dejado una ruta a medias
 	d.position = Vector3(-50, 0, 0); f.position = Vector3(-50, 0, -10)
 	check(d.team != f.team, "equipos distintos")
 

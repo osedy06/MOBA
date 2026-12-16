@@ -19,19 +19,19 @@ MOBA de 2 carriles **full PvP**: sin creeps, sin farmeo, sin oro. Se gana pelean
 
 ## Look visual del mapa
 
-El mapa sigue un pipeline de 8 pasos (modelo, color base, textura, shading, luces, niebla, partículas y post-proceso), todo hecho por código, sin modelos descargados:
+El mapa es un **terreno** donde se puede caminar por todas partes. Los carriles, puentes, núcleo y bases son caminos de piedra con luces cyan (lado azul) y naranja (lado rojo). Todo está hecho por código, sin modelos descargados, siguiendo 8 pasos (modelo, color base, textura, shading, luces, niebla, partículas y post-proceso):
 
-- **Modelo**: cada plataforma es una isla flotante con canto metálico, casco de vigas y roca invertida con un cristal de energía en la punta. Alrededor de cada base hay pilones de energía y en cada esquina un farol que cuelga sobre la zona de pelea. Nada de eso tiene colisión: el suelo jugable sigue igual de plano.
-- **Color base, textura y shading** (`shaders/piso.gdshader`): paneles de casco con juntas, hollín, grietas y charcos de refrigerante que brillan como espejo. El tinte va azul cerca de la base azul, rojo cerca de la roja y violeta en el núcleo, espejado igual que el mapa.
-- **Roca** (`shaders/roca.gdshader`): vetas de lava del lado de Ignis-V y cuánticas (cian) del lado de Aethel-Prime.
-- **Luces**: luz de luna fría, faroles cálidos en las esquinas, luz de facción en bases, torres y pilones, y luz violeta en el núcleo.
-- **Niebla**: volumétrica suave para que las luces se vean en el aire y bruma en el vacío bajo las plataformas.
-- **Partículas** (en vez de lluvia): polvo estelar por todo el mapa, chispas de forja en la base roja, motas cuánticas en la azul y un disco de acreción girando en el núcleo.
-- **Post-proceso**: glow, contraste, oclusión ambiental, reflejos en pantalla, viñeta y grano suave (por debajo del HUD).
+- **Terreno** (`shaders/terreno.gdshader`): losas con juntas, grietas y charcos que brillan como espejo en los caminos; fuera del camino, suelo frío con vetas cuánticas del lado azul, roca quemada con grietas de lava del lado rojo y tierra violeta cerca del núcleo. Alrededor, acantilados.
+- **Cobertura**: rocas con cristales entre carriles (tienen colisión, sirven para esconderse). Están puestas para el lado azul y espejadas para el rojo.
+- **Núcleo de Singularidad**: muro con 4 entradas (una por puente), 8 braseros con fuego y un agujero negro con disco de acreción girando (`shaders/agujero.gdshader`).
+- **Bases**: pilones con cristales (azul) o púas de forja con fuego (rojo), y Colosos más grandes con detalles de su facción.
+- **Luces**: luna fría, faroles cálidos en las zonas de pelea, luces de facción en bases, torres y cristales.
+- **Niebla, partículas y post-proceso**: niebla volumétrica suave, polvo estelar, chispas de forja, motas cuánticas, glow, contraste, oclusión ambiental, reflejos, viñeta y grano.
 - **Cielo** (`shaders/cielo.gdshader`): nebulosa azul del lado azul, roja del lado rojo y estrellas.
 
 Si el PC va lento, desmarca **Efectos visuales altos** en el menú (o arranca con `-- --gfx=bajo`): apaga la niebla volumétrica, SSAO, reflejos y el grano, y reduce las partículas.
 
+![Base azul](docs/vista-base-azul.png)
 ![Base roja](docs/vista-base-roja.png)
 
 ## Controles
@@ -48,9 +48,9 @@ Si el PC va lento, desmarca **Efectos visuales altos** en el menú (o arranca co
 
 ## Reglas
 
-- **Mapa espejado**: el mapa es simétrico respecto a la diagonal, así que ningún equipo tiene ventaja de terreno. Todo el suelo es plano.
+- **Mapa espejado**: el mapa es simétrico respecto a la diagonal, así que ningún equipo tiene ventaja de terreno. Todo el suelo es plano y se puede caminar fuera de los caminos; las rocas con cristales bloquean el paso.
 - **Carriles**: top y bot, cada uno con una torre (titán de carril) por equipo y una **zona de pelea limpia** en la esquina.
-- **Núcleo de singularidad**: plataforma central con 4 puentes que conectan con ambos carriles para rotar.
+- **Núcleo de singularidad**: plaza central amurallada con 4 entradas; los puentes la conectan con ambos carriles para rotar.
 - **Zona de colosos**: cada base es un disco plano donde está el Coloso. Dentro de tu base te curas rápido y tu Coloso dispara a los enemigos.
 - El **Coloso tiene escudo** mientras sus 2 torres sigan en pie. Tumba al menos una torre para poder pegarle.
 - **Gana** el equipo que destruya el Coloso enemigo.
