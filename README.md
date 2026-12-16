@@ -17,6 +17,23 @@ MOBA de 2 carriles **full PvP**: sin creeps, sin farmeo, sin oro. Se gana pelean
 - En la misma red (LAN) basta la IP local del host. Por internet el host debe abrir el puerto 7777 UDP en su router, o usar algo tipo Tailscale/ZeroTier/Radmin VPN.
 - Los equipos se reparten solos para que siempre queden parejos.
 
+## Look visual del mapa
+
+El mapa sigue un pipeline de 8 pasos (modelo, color base, textura, shading, luces, niebla, partículas y post-proceso), todo hecho por código, sin modelos descargados:
+
+- **Modelo**: cada plataforma es una isla flotante con canto metálico, casco de vigas y roca invertida con un cristal de energía en la punta. Alrededor de cada base hay pilones de energía y en cada esquina un farol que cuelga sobre la zona de pelea. Nada de eso tiene colisión: el suelo jugable sigue igual de plano.
+- **Color base, textura y shading** (`shaders/piso.gdshader`): paneles de casco con juntas, hollín, grietas y charcos de refrigerante que brillan como espejo. El tinte va azul cerca de la base azul, rojo cerca de la roja y violeta en el núcleo, espejado igual que el mapa.
+- **Roca** (`shaders/roca.gdshader`): vetas de lava del lado de Ignis-V y cuánticas (cian) del lado de Aethel-Prime.
+- **Luces**: luz de luna fría, faroles cálidos en las esquinas, luz de facción en bases, torres y pilones, y luz violeta en el núcleo.
+- **Niebla**: volumétrica suave para que las luces se vean en el aire y bruma en el vacío bajo las plataformas.
+- **Partículas** (en vez de lluvia): polvo estelar por todo el mapa, chispas de forja en la base roja, motas cuánticas en la azul y un disco de acreción girando en el núcleo.
+- **Post-proceso**: glow, contraste, oclusión ambiental, reflejos en pantalla, viñeta y grano suave (por debajo del HUD).
+- **Cielo** (`shaders/cielo.gdshader`): nebulosa azul del lado azul, roja del lado rojo y estrellas.
+
+Si el PC va lento, desmarca **Efectos visuales altos** en el menú (o arranca con `-- --gfx=bajo`): apaga la niebla volumétrica, SSAO, reflejos y el grano, y reduce las partículas.
+
+![Base roja](docs/vista-base-roja.png)
+
 ## Controles
 
 | Tecla | Acción |

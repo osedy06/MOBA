@@ -9,10 +9,12 @@ extends Node
 ##   --bots=N               bots al crear partida
 ##   --quit-after=SEG       cierra el juego tras SEG segundos (pruebas automáticas)
 ##   --autoplay             envía órdenes automáticas (pruebas automáticas)
+##   --gfx=bajo             efectos visuales en calidad baja (PCs modestos)
 ##   --screenshot=RUTA.png  guarda una captura (con --cam=x,z,zoom y --shot-delay=SEG)
 
 const GameScript := preload("res://scripts/game.gd")
 const GD := preload("res://scripts/game_data.gd")
+const Amb := preload("res://scripts/ambience.gd")
 const PORT := 7777
 const MAX_PLAYERS := 10
 
@@ -22,6 +24,7 @@ var _name_edit: LineEdit
 var _hero_opt: OptionButton
 var _ip_edit: LineEdit
 var _bots_spin: SpinBox
+var _gfx_check: CheckBox
 var _status: Label
 var _args := {}
 
@@ -42,6 +45,8 @@ func _ready() -> void:
 		_name_edit.text = _args["name"]
 	if _args.get("hero", "") == "francotirador":
 		_hero_opt.select(1)
+	if _args.get("gfx", "") == "bajo":
+		_gfx_check.button_pressed = false
 	if _args.has("bots"):
 		_bots_spin.value = int(_args["bots"])
 	if _args.has("quit-after"):
@@ -107,6 +112,10 @@ func _build_menu() -> void:
 	_hero_opt.add_item("Duelista del Reactor (cuerpo a cuerpo)")
 	_hero_opt.add_item("Francotirador Cuántico (a distancia)")
 	box.add_child(_hero_opt)
+	_gfx_check = CheckBox.new()
+	_gfx_check.text = "Efectos visuales altos (niebla volumétrica, reflejos, más partículas)"
+	_gfx_check.button_pressed = true
+	box.add_child(_gfx_check)
 
 	var host_row := HBoxContainer.new()
 	box.add_child(host_row)
@@ -147,6 +156,7 @@ func _hero_choice() -> String:
 
 func _start_game() -> void:
 	menu.visible = false
+	Amb.high_quality = _gfx_check.button_pressed
 	game = GameScript.new()
 	game.name = "Game"
 	add_child(game)
