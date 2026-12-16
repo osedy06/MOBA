@@ -98,7 +98,7 @@ func is_targetable() -> bool:
 	return not destroyed and not is_invulnerable()
 
 
-func take_damage(amount: float, _source: Node) -> void:
+func take_damage(amount: float, _source: Node, _opts := {}) -> void:
 	if not multiplayer.is_server() or not is_targetable() or game.game_over:
 		return
 	hp = max(0.0, hp - amount)

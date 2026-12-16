@@ -12,6 +12,7 @@ var _hp_label: Label
 var _ability_labels: Array[Label] = []
 var _ability_panels: Array[PanelContainer] = []
 var _center: Label
+var _passive: Label
 var _feed: VBoxContainer
 var _end_panel: PanelContainer
 var _end_label: Label
@@ -43,7 +44,7 @@ func _ready() -> void:
 
 	var bottom := VBoxContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_top = -150
+	bottom.offset_top = -175
 	bottom.offset_bottom = -16
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(bottom)
@@ -70,9 +71,14 @@ func _ready() -> void:
 	abil_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	abil_row.add_theme_constant_override("separation", 10)
 	bottom.add_child(abil_row)
-	for i in 3:
+	_passive = _label(14)
+	_passive.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_passive.modulate = Color(1, 0.85, 0.5)
+	bottom.add_child(_passive)
+	bottom.move_child(_passive, 0)
+	for i in 4:
 		var p := PanelContainer.new()
-		p.custom_minimum_size = Vector2(150, 70)
+		p.custom_minimum_size = Vector2(170, 70)
 		var l := _label(15)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -82,12 +88,11 @@ func _ready() -> void:
 		_ability_labels.append(l)
 
 	var help := _label(13)
-	help.text = "Clic derecho: mover / atacar   Q W E: habilidades (apuntan al mouse)\nS: parar   Y: fijar cámara   Espacio: centrar   Flechas/bordes: mover cámara   Rueda: zoom"
+	help.text = "Clic derecho: mover / atacar\nQ W E R: habilidades (al mouse)\nS: parar   Y: fijar cámara\nEspacio: centrar   Rueda: zoom\nFlechas/bordes: mover cámara"
 	help.modulate = Color(1, 1, 1, 0.7)
-	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	help.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	help.offset_left = 16
-	help.offset_top = -60
-	help.offset_bottom = -12
+	help.offset_top = 90
 	root.add_child(help)
 
 	_center = _label(36)
@@ -151,10 +156,17 @@ func _process(_delta: float) -> void:
 	_hp_bar.max_value = h.max_hp
 	_hp_bar.value = h.hp
 	_hp_label.text = "%s (%s)  %d / %d   K %d  D %d" % [h.player_name, h.data["name"], int(h.hp), int(h.max_hp), h.kills, h.deaths]
-	for i in 3:
+	var pas: Dictionary = h.data["passive"]
+	var stacks := ""
+	if h.hero_type == "duelista":
+		stacks = "  [%d/3]" % h.passive_stacks
+	elif h.hero_type == "francotirador":
+		stacks = "  [%d/4]" % h.passive_stacks
+	_passive.text = "Pasiva: %s%s  —  %s" % [pas["name"], stacks, pas["desc"]]
+	for i in 4:
 		var a: Dictionary = h.data["abilities"][i]
 		var cd: float = h.cds[i]
-		var key: String = ["Q", "W", "E"][i]
+		var key: String = ["Q", "W", "E", "R"][i]
 		if cd > 0.0:
 			_ability_labels[i].text = "%s  %s\n%.1f s" % [key, a["name"], cd]
 			_ability_panels[i].modulate = Color(0.55, 0.55, 0.55)
@@ -165,6 +177,8 @@ func _process(_delta: float) -> void:
 		_center.text = ""
 	elif h.is_dead:
 		_center.text = "Caíste. Reapareces en %d s" % ceili(h.respawn_left)
+	elif h.status == "Aturdido" or h.status == "Inmovilizado":
+		_center.text = h.status
 	else:
 		_center.text = ""
 

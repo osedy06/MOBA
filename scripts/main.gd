@@ -4,7 +4,7 @@ extends Node
 ## Argumentos opcionales (después de "--"), útiles para pruebas:
 ##   --host                 crea partida al arrancar
 ##   --join=IP              se une a esa IP al arrancar
-##   --hero=guerrero|tirador
+##   --hero=duelista|francotirador
 ##   --name=Nombre
 ##   --bots=N               bots al crear partida
 ##   --quit-after=SEG       cierra el juego tras SEG segundos (pruebas automáticas)
@@ -40,7 +40,7 @@ func _ready() -> void:
 
 	if _args.has("name"):
 		_name_edit.text = _args["name"]
-	if _args.get("hero", "") == "tirador":
+	if _args.get("hero", "") == "francotirador":
 		_hero_opt.select(1)
 	if _args.has("bots"):
 		_bots_spin.value = int(_args["bots"])
@@ -55,7 +55,7 @@ func _ready() -> void:
 
 func _setup_input() -> void:
 	var keys := {
-		"ability_1": KEY_Q, "ability_2": KEY_W, "ability_3": KEY_E, "stop": KEY_S,
+		"ability_1": KEY_Q, "ability_2": KEY_W, "ability_3": KEY_E, "ability_4": KEY_R, "stop": KEY_S,
 		"cam_lock": KEY_Y, "cam_center": KEY_SPACE,
 		"cam_left": KEY_LEFT, "cam_right": KEY_RIGHT, "cam_up": KEY_UP, "cam_down": KEY_DOWN,
 	}
@@ -142,7 +142,7 @@ func _build_menu() -> void:
 
 
 func _hero_choice() -> String:
-	return "tirador" if _hero_opt.selected == 1 else "guerrero"
+	return "francotirador" if _hero_opt.selected == 1 else "duelista"
 
 
 func _start_game() -> void:
@@ -182,7 +182,7 @@ func _host() -> void:
 	await get_tree().physics_frame
 	game.req_join(_name_edit.text, _hero_choice())
 	for i in int(_bots_spin.value):
-		var htype: String = ["guerrero", "tirador"][i % 2]
+		var htype: String = ["duelista", "francotirador"][i % 2]
 		game.server_add_player(0, "Bot %d" % (i + 1), htype, true)
 	print("[host] partida creada en el puerto %d" % PORT)
 
@@ -249,7 +249,7 @@ func _autoplay() -> void:
 				enemy = h
 		if enemy and rng.randf() < 0.6:
 			game.req_attack.rpc_id(1, game.get_path_to(enemy))
-			game.req_cast.rpc_id(1, rng.randi_range(0, 2), enemy.position)
+			game.req_cast.rpc_id(1, rng.randi_range(0, 3), enemy.position)
 		else:
 			game.req_move.rpc_id(1, Vector3(rng.randf_range(-60, 60), 0, rng.randf_range(-60, 60)))
 

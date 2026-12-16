@@ -28,33 +28,43 @@ const BRIDGE_WIDTH := 5.0
 const RESPAWN_TIME := 6.0
 const FOUNTAIN_HEAL := 0.12 # fracción de vida por segundo dentro de la base propia
 
+# Kits sacados de docs/compendio-campeones.pdf (1 pasiva, Q, W, E y R).
+# "faction" es la facción del lore; en partida el color lo pone el equipo.
 const HEROES := {
-	"guerrero": {
+	"duelista": {
 		"name": "Duelista del Reactor",
-		"hp": 1150.0,
-		"speed": 7.0,
+		"faction": "Ignis-V",
+		"role": "Asesino físico / esgrimista",
+		"hp": 1050.0,
+		"speed": 7.4,
 		"aa_range": 2.6,
-		"aa_dmg": 65.0,
-		"aa_cd": 0.9,
+		"aa_dmg": 60.0,
+		"aa_cd": 0.85,
 		"ranged": false,
+		"passive": {"name": "Punto Débil Térmico", "desc": "Cada 3er golpe básico al mismo campeón da en su punto débil: +50 de daño verdadero y reduce 1 s sus enfriamientos."},
 		"abilities": [
-			{"name": "Tajo", "cd": 5.0, "desc": "Corte frontal, 130 de daño"},
-			{"name": "Embestida", "cd": 8.0, "desc": "Carga de 9 m, 80 de daño"},
-			{"name": "Terremoto", "cd": 12.0, "desc": "Área de 5 m, 150 de daño y ralentiza"},
+			{"name": "Estocada de Plasma", "cd": 6.0, "desc": "Se desliza 6 m clavando el estoque: 110 de daño en línea."},
+			{"name": "Guardia Refleja", "cd": 14.0, "desc": "0.75 s inmune a habilidades. Si bloquea control de masas, aturde 1 s al atacante."},
+			{"name": "Paso Lateral", "cd": 9.0, "desc": "Esquiva 4 m hacia un flanco. Sus próximos 2 golpes son críticos (x1.75)."},
+			{"name": "Duelo a Muerte", "cd": 45.0, "desc": "Marca a un rival (8 m) 6 s. Al acertarle 4 golpes: +40 verdadero cada uno y explosión que cura 200 a aliados cercanos."},
 		],
 	},
-	"tirador": {
+	"francotirador": {
 		"name": "Francotirador Cuántico",
-		"hp": 850.0,
-		"speed": 7.4,
-		"aa_range": 9.0,
+		"faction": "Aethel-Prime",
+		"role": "Tirador / alcance",
+		"hp": 820.0,
+		"speed": 7.0,
+		"aa_range": 10.0,
 		"aa_dmg": 55.0,
-		"aa_cd": 0.85,
+		"aa_cd": 0.95,
 		"ranged": true,
+		"passive": {"name": "Calibración Balística", "desc": "Cada 4o disparo básico tiene +4 m de alcance y hace 50% más como daño verdadero."},
 		"abilities": [
-			{"name": "Plasma", "cd": 4.0, "desc": "Proyectil de 18 m, 140 de daño"},
-			{"name": "Salto", "cd": 9.0, "desc": "Teletransporte de 7 m"},
-			{"name": "Lluvia orbital", "cd": 12.0, "desc": "Área de 4 m tras 0.8 s, 180 de daño"},
+			{"name": "Disparo Perforante", "cd": 8.0, "desc": "Carga 0.4 s y dispara un tiro de 24 m que atraviesa a todos: 160 de daño."},
+			{"name": "Trampa de Estasis", "cd": 12.0, "desc": "Sensor invisible para el rival (máx. 2). Al pisarlo: inmoviliza 1.5 s y 60 de daño."},
+			{"name": "Retroceso Magnético", "cd": 11.0, "desc": "Dispara una red que ralentiza 2 s (40 de daño) y salta 6 m hacia atrás."},
+			{"name": "Disparo Orbital", "cd": 55.0, "desc": "Fija a un campeón a 45 m y dispara un proyectil teledirigido imparable: 260 + 25% de la vida que le falta."},
 		],
 	},
 }

@@ -27,6 +27,7 @@ var cam_zoom := 1.0
 
 # Servidor.
 var _projectiles := {}
+var _traps := {}
 var _next_proj := 1
 var _delayed := []
 var _bot_counter := 0
@@ -34,6 +35,7 @@ var nav_ready := false
 
 # Clientes: proyectiles visibles.
 var _proj_vis := {}
+var _trap_vis := {}
 
 
 func _ready() -> void:
@@ -115,7 +117,7 @@ func _pick_team() -> int:
 
 func server_add_player(pid: int, pname: String, htype: String, bot := false) -> void:
 	if not GD.HEROES.has(htype):
-		htype = "guerrero"
+		htype = "duelista"
 	var team := _pick_team()
 	var node_name := "p%d" % pid
 	var lane := 0
@@ -243,11 +245,29 @@ func delay(seconds: float, fn: Callable) -> void:
 	_delayed.append({"t": seconds, "fn": fn})
 
 
-func spawn_projectile(source: Node, pos: Vector3, dir: Vector3, speed: float, max_range: float, dmg: float, r: float) -> void:
+## Proyectil simulado en el servidor. opts: "pierce" atraviesa, más las opciones
+## de daño (ability, cc, slow, root, unblockable). homing: nodo al que persigue.
+func spawn_projectile(source: Node, pos: Vector3, dir: Vector3, speed: float, max_range: float, dmg: float, r: float, opts := {}, homing: Node = null) -> void:
 	var id := _next_proj
 	_next_proj += 1
-	_projectiles[id] = {"pos": pos, "dir": dir, "speed": speed, "left": max_range, "dmg": dmg, "r": r, "team": source.team, "source": source}
-	fx_proj_start.rpc(id, pos, dir, speed, max_range, GD.TEAM_COLORS[source.team].lightened(0.4))
+	_projectiles[id] = {"pos": pos, "dir": dir, "speed": speed, "left": max_range, "dmg": dmg, "r": r, "team": source.team, "source": source, "opts": opts, "homing": homing, "hit": []}
+	var hp_path := get_path_to(homing) if homing else NodePath("")
+	fx_proj_start.rpc(id, pos, dir, speed, max_range, GD.TEAM_COLORS[source.team].lightened(0.4), hp_path, 0.7 if homing else 0.4)
+
+
+func place_trap(owner_hero: Node, p: Vector3) -> void:
+	var mine := []
+	for id in _traps:
+		if _traps[id]["owner"] == owner_hero:
+			mine.append(id)
+	while mine.size() >= 2:
+		var old: int = mine.pop_front()
+		_traps.erase(old)
+		fx_trap_remove.rpc(old)
+	var id := _next_proj
+	_next_proj += 1
+	_traps[id] = {"pos": p, "owner": owner_hero, "team": owner_hero.team, "left": 30.0}
+	fx_trap_add.rpc(id, p, owner_hero.team)
 
 
 func _physics_process(delta: float) -> void:
@@ -259,21 +279,57 @@ func _physics_process(delta: float) -> void:
 			_delayed.erase(d)
 			if not game_over and d["fn"].is_valid():
 				d["fn"].call()
+	for id in _traps.keys():
+		var tr: Dictionary = _traps[id]
+		tr["left"] -= delta
+		var triggered: Node = null
+		for h in heroes():
+			if h.team != tr["team"] and h.is_targetable() and GD.flat_dist(h.position, tr["pos"]) < 1.6:
+				triggered = h
+				break
+		if triggered:
+			var owner_hero: Node = tr["owner"]
+			var opts := {"ability": true, "cc": true, "root": 1.5}
+			if is_instance_valid(owner_hero):
+				owner_hero.deal(triggered, 60.0, opts)
+			else:
+				triggered.take_damage(60.0, null, opts)
+			fx_ring.rpc(tr["pos"] + Vector3(0, 0.1, 0), 1.8, Color(0.5, 0.9, 1.0), 0.6)
+		if triggered or tr["left"] <= 0.0 or not is_instance_valid(tr["owner"]):
+			_traps.erase(id)
+			fx_trap_remove.rpc(id)
 	for id in _projectiles.keys():
 		var pr: Dictionary = _projectiles[id]
+		var homing: Node = pr["homing"]
+		if homing != null:
+			if not is_instance_valid(homing) or not homing.is_targetable():
+				_projectiles.erase(id)
+				fx_proj_end.rpc(id, false)
+				continue
+			var to: Vector3 = homing.position + Vector3(0, 1.0, 0) - pr["pos"]
+			pr["dir"] = to.normalized()
 		var step: float = pr["speed"] * delta
 		pr["pos"] += pr["dir"] * step
 		pr["left"] -= step
-		var hit := false
+		var done := false
+		var src: Node = pr["source"] if is_instance_valid(pr["source"]) else null
 		for t in get_tree().get_nodes_in_group("targetable"):
-			if t.team != pr["team"] and t.is_targetable() and GD.flat_dist(t.position, pr["pos"]) < t.radius + pr["r"]:
-				var src: Node = pr["source"] if is_instance_valid(pr["source"]) else null
-				t.take_damage(pr["dmg"], src)
-				hit = true
-				break
-		if hit or pr["left"] <= 0.0:
+			if t.team == pr["team"] or not t.is_targetable() or t in pr["hit"]:
+				continue
+			if homing != null and t != homing:
+				continue
+			if GD.flat_dist(t.position, pr["pos"]) < t.radius + pr["r"]:
+				pr["hit"].append(t)
+				if src and src.has_method("deal"):
+					src.deal(t, pr["dmg"], pr["opts"])
+				else:
+					t.take_damage(pr["dmg"], src, pr["opts"])
+				if not pr["opts"].get("pierce", false):
+					done = true
+					break
+		if done or pr["left"] <= 0.0:
 			_projectiles.erase(id)
-			fx_proj_end.rpc(id, hit)
+			fx_proj_end.rpc(id, done)
 
 
 # ---------------------------------------------------------------- efectos (servidor -> todos)
@@ -316,12 +372,33 @@ func _fade_and_free(n: Node, m: StandardMaterial3D, duration: float) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func fx_proj_start(id: int, pos: Vector3, dir: Vector3, speed: float, max_range: float, color: Color) -> void:
+func fx_proj_start(id: int, pos: Vector3, dir: Vector3, speed: float, max_range: float, color: Color, homing_path: NodePath, size: float) -> void:
 	var n := Node3D.new()
 	add_child(n)
 	n.position = pos
-	V.sphere(n, 0.4, V.mat(color, 5.0))
-	_proj_vis[id] = {"node": n, "dir": dir, "speed": speed, "left": max_range}
+	V.sphere(n, size, V.mat(color, 5.0))
+	var homing: Node = get_node_or_null(homing_path) if not homing_path.is_empty() else null
+	_proj_vis[id] = {"node": n, "dir": dir, "speed": speed, "left": max_range, "homing": homing}
+
+
+## Trampas: sólo las ve el equipo que las puso.
+@rpc("authority", "call_local", "reliable")
+func fx_trap_add(id: int, pos: Vector3, trap_team: int) -> void:
+	var n := Node3D.new()
+	n.position = pos + Vector3(0, 0.08, 0)
+	add_child(n)
+	V.ring(n, 1.2, 0.15, V.mat(Color(0.5, 0.9, 1.0), 3.0))
+	var crystal := V.sphere(n, 0.3, V.mat(Color(0.6, 0.95, 1.0), 4.0), Vector3(0, 0.3, 0))
+	crystal.scale = Vector3(0.7, 1.5, 0.7)
+	n.set_meta("team", trap_team)
+	_trap_vis[id] = n
+
+
+@rpc("authority", "call_local", "reliable")
+func fx_trap_remove(id: int) -> void:
+	if _trap_vis.has(id):
+		_trap_vis[id].queue_free()
+		_trap_vis.erase(id)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -338,11 +415,18 @@ func _process(delta: float) -> void:
 	for id in _proj_vis.keys():
 		var pv: Dictionary = _proj_vis[id]
 		var step: float = pv["speed"] * delta
+		var hn = pv["homing"]
+		if hn != null and is_instance_valid(hn):
+			pv["dir"] = (hn.position + Vector3(0, 1.0, 0) - pv["node"].position).normalized()
 		pv["node"].position += pv["dir"] * step
 		pv["left"] -= step
 		if pv["left"] < -2.0:
 			pv["node"].queue_free()
 			_proj_vis.erase(id)
+
+	for id in _trap_vis:
+		var tn: Node3D = _trap_vis[id]
+		tn.visible = local_hero == null or not is_instance_valid(local_hero) or local_hero.team == tn.get_meta("team")
 
 	var pan := Vector3.ZERO
 	if Input.is_action_pressed("cam_left"):
@@ -419,6 +503,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		req_cast.rpc_id(1, 1, mouse_ground())
 	elif event.is_action_pressed("ability_3"):
 		req_cast.rpc_id(1, 2, mouse_ground())
+	elif event.is_action_pressed("ability_4"):
+		req_cast.rpc_id(1, 3, mouse_ground())
 	elif event.is_action_pressed("stop"):
 		req_stop.rpc_id(1)
 	elif event.is_action_pressed("cam_lock"):

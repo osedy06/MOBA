@@ -22,7 +22,7 @@ MOBA de 2 carriles **full PvP**: sin creeps, sin farmeo, sin oro. Se gana pelean
 | Tecla | Acción |
 |---|---|
 | Clic derecho | Mover / atacar (clic sobre un enemigo o estructura) |
-| Q / W / E | Habilidades, apuntan hacia el mouse |
+| Q / W / E / R | Habilidades (R = definitiva), apuntan hacia el mouse |
 | S | Parar |
 | Y | Fijar / soltar cámara |
 | Espacio (mantener) | Centrar cámara en tu héroe |
@@ -39,14 +39,27 @@ MOBA de 2 carriles **full PvP**: sin creeps, sin farmeo, sin oro. Se gana pelean
 - **Gana** el equipo que destruya el Coloso enemigo.
 - Al morir reapareces en tu base en 6 s.
 
-## Héroes del prototipo
+## Campeones del prototipo
 
-| Héroe | Rol | Q | W | E |
-|---|---|---|---|---|
-| Duelista del Reactor | Cuerpo a cuerpo | Tajo: cono frontal, 130 | Embestida: carga de 9 m, 80 | Terremoto: área 5 m, 150 y ralentiza |
-| Francotirador Cuántico | A distancia | Plasma: proyectil esquivable, 140 | Salto: teletransporte 7 m | Lluvia orbital: área 4 m tras 0.8 s, 180 |
+Los kits salen del [compendio de campeones](docs/compendio-campeones.pdf) (1 pasiva, Q, W, E y R).
 
-Los números están en `scripts/game_data.gd` para balancear fácil.
+**Duelista del Reactor** (Ignis-V, esgrimista, cuerpo a cuerpo)
+- Pasiva, Punto Débil Térmico: cada 3er golpe básico al mismo campeón hace +50 de daño verdadero y baja 1 s los enfriamientos.
+- Q, Estocada de Plasma: se desliza 6 m, 110 de daño en línea.
+- W, Guardia Refleja: 0.75 s inmune a habilidades; si bloquea control de masas, aturde 1 s al atacante.
+- E, Paso Lateral: esquiva 4 m hacia un flanco; los 2 golpes siguientes son críticos (x1.75).
+- R, Duelo a Muerte: marca a un rival 6 s; cada golpe suma +40 verdadero y al 4o explota curando 200 a aliados cercanos.
+
+**Francotirador Cuántico** (Aethel-Prime, alcance)
+- Pasiva, Calibración Balística: cada 4o disparo tiene +4 m de alcance y +50% de daño verdadero.
+- Q, Disparo Perforante: carga 0.4 s, tiro de 24 m que atraviesa a todos, 160.
+- W, Trampa de Estasis: sensor invisible para el rival (máx. 2); inmoviliza 1.5 s.
+- E, Retroceso Magnético: red que ralentiza y salto de 6 m hacia atrás.
+- R, Disparo Orbital: proyectil teledirigido imparable a 45 m, 260 + 25% de la vida que falta.
+
+Los números están en `scripts/game_data.gd` (textos) y `scripts/hero.gd` (lógica). Adaptaciones al prototipo: no hay sistema de energía ni de armadura todavía, así que "restaura energía" se tradujo en bajar enfriamientos y "atraviesa armadura" en daño verdadero extra. La parte de "revelar" de la trampa queda para cuando haya niebla de guerra.
+
+Prueba automática de los kits: `godot --headless --script res://tests/test_kits.gd`
 
 ## Estructura del código
 
