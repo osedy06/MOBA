@@ -519,6 +519,170 @@ def coloso_cuantico():
     exportar(raiz, "coloso_azul")
 
 
+# ------------------------------------------------------------------ Coloso Ígneo (versión detallada)
+
+def _roca(padre, mat, r, pos, esc=(1, 1, 1), rot=(0, 0, 0), sub=1):
+    """Placa de roca facetada (icosfera achatada)."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=r, location=pos,
+                                          rotation=[math.radians(a) for a in rot])
+    ob = bpy.context.active_object
+    ob.scale = esc
+    bpy.ops.object.transform_apply(scale=True)
+    ob.name = "placa_roca"
+    return _final(ob, mat, 0.0, padre)
+
+
+def _cuerno(padre, mat, base, sentido, largo=2.6, segs=5, r0=0.32):
+    """Cuerno curvo hecho de conos encadenados que se abren hacia afuera y suben."""
+    p = _pivote(padre, base, (0, sentido * 50, 0))
+    paso = largo / segs
+    for i in range(segs):
+        r1 = r0 * (1.0 - (i + 1) / segs)
+        cilindro(p, mat, r0 * (1.0 - i / segs), r1, paso * 1.05, (0, 0, paso * 0.5), lados=6, bisel=0.0)
+        p = _pivote(p, (0, 0, paso), (0, sentido * -24, 0))
+
+
+def _engranaje(padre, mat, r, pos, rot=(0, 0, 0), dientes=10):
+    g = _pivote(padre, pos, rot)
+    cilindro(g, mat, r, r, 0.3, (0, 0, 0), lados=24, bisel=0.02)
+    cilindro(g, mat, r * 0.35, r * 0.35, 0.4, (0, 0, 0), lados=12, bisel=0.0)
+    for k in range(dientes):
+        a = 360.0 * k / dientes
+        caja(g, mat, (r * 0.28, r * 0.25, 0.3),
+             (math.cos(math.radians(a)) * r * 1.08, math.sin(math.radians(a)) * r * 1.08, 0),
+             rot=(0, 0, a), bisel=0.0)
+    return g
+
+
+def coloso_igneo():
+    roca = material("ci_roca", (0.07, 0.06, 0.06), 0.2, 0.85)
+    hierro = material("ci_hierro", (0.16, 0.13, 0.12), 0.9, 0.4)
+    lava = material("ci_lava", (1.0, 0.3, 0.03), 0.0, 0.4, (1.0, 0.3, 0.03), 2.2)
+    fuego = material("ci_fuego", (1.0, 0.6, 0.2), 0.0, 0.3, (1.0, 0.55, 0.15), 4.0)
+    tela = material("ci_tela", (0.22, 0.05, 0.03), 0.0, 0.9)
+    raiz = vacio(None, "coloso_rojo", (0, 0, 0))
+
+    # --- Pedestal de forja: hierro, engranajes, tubos, chimeneas y grietas de lava
+    cilindro(raiz, hierro, 4.6, 4.4, 0.7, (0, 0, 0.35), lados=12, bisel=0.06)
+    cilindro(raiz, roca, 4.1, 4.0, 0.3, (0, 0, 0.85), lados=12, bisel=0.04)
+    cilindro(raiz, lava, 2.6, 2.6, 0.04, (0, 0, 1.0), lados=40, bisel=0.0)
+    cilindro(raiz, roca, 2.3, 2.3, 0.06, (0, 0, 1.02), lados=40, bisel=0.0)
+    for k in range(6):
+        a = math.radians(30 + 60 * k)
+        caja(raiz, lava, (0.08, 1.3, 0.04), (math.cos(a) * 3.3, math.sin(a) * 3.3, 1.0),
+             rot=(0, 0, math.degrees(a) + 90 + (k % 2) * 25), bisel=0.0)
+        caja(raiz, hierro, (0.5, 0.5, 0.9), (math.cos(a) * 4.45, math.sin(a) * 4.45, 0.45), bisel=0.05)
+    for k, a in enumerate((50, 160, 260)):
+        ar = math.radians(a)
+        _engranaje(raiz, hierro, 0.75, (math.cos(ar) * 4.55, math.sin(ar) * 4.55, 0.8), rot=(90, 0, a + 90))
+    for a in (110, 300):  # chimeneas con fuego
+        ar = math.radians(a)
+        x, y = math.cos(ar) * 3.7, math.sin(ar) * 3.7
+        cilindro(raiz, hierro, 0.45, 0.4, 1.4, (x, y, 1.7), lados=12)
+        _aro(raiz, hierro, 0.45, 0.08, (x, y, 2.4))
+        cilindro(raiz, fuego, 0.32, 0.32, 0.05, (x, y, 2.38), lados=12, bisel=0.0)
+        vacio(raiz, "fuego_chimenea", (x, y, 2.45))
+    for a in (200, 20):  # tubos alrededor
+        ar = math.radians(a)
+        _aro(raiz, hierro, 4.65, 0.16, (0, 0, 0.35))
+        break
+    b = 1.05
+
+    # --- Piernas de roca con lava entre las placas
+    for s in (-1, 1):
+        x = s * 1.45
+        cilindro(raiz, lava, 0.55, 0.7, 4.6, (x, 0, b + 2.5), lados=8, bisel=0.0)  # núcleo de lava
+        _roca(raiz, roca, 0.8, (x, -0.35, b + 0.35), esc=(1.0, 1.4, 0.5))  # pie
+        _roca(raiz, roca, 0.75, (x, -0.1, b + 1.6), esc=(1.0, 1.0, 1.1), rot=(0, 0, 20))  # tobillo/greba
+        _roca(raiz, roca, 0.7, (x, -0.25, b + 2.6), esc=(1.0, 0.9, 0.9), rot=(10, 0, 40))
+        _roca(raiz, hierro, 0.55, (x, -0.55, b + 3.4), esc=(1.0, 0.8, 0.9))  # rodilla
+        cilindro(raiz, roca, 0.18, 0.0, 0.8, (x, -1.0, b + 3.5), lados=5, rot=(-70, 0, 0), bisel=0.0)
+        _roca(raiz, roca, 0.9, (x, 0, b + 4.6), esc=(1.0, 1.0, 1.2), rot=(0, 0, 15))  # muslo
+        _roca(raiz, roca, 0.6, (x * 1.3, 0.1, b + 5.0), esc=(0.7, 1.0, 1.1))
+
+    # --- Cadera, cinturón y taparrabo
+    caja(raiz, hierro, (3.2, 1.8, 0.8), (0, 0, b + 6.0), bisel=0.12)
+    caja(raiz, lava, (3.3, 0.06, 0.1), (0, -0.92, b + 6.0), bisel=0.0)
+    cilindro(raiz, roca, 0.6, 0.0, 0.9, (0, -1.0, b + 6.0), lados=4, rot=(90, 45, 0), bisel=0.0)
+    caja(raiz, tela, (1.2, 0.08, 2.0), (0, -0.95, b + 4.9), rot=(-5, 0, 0), bisel=0.0)
+    caja(raiz, tela, (1.4, 0.08, 1.8), (0, 0.95, b + 5.0), rot=(5, 0, 0), bisel=0.0)
+
+    # --- Torso: núcleo de lava cubierto de placas de roca
+    _esfera(raiz, lava, 1.0, (0, 0.05, b + 8.4), esc=(1.9, 1.2, 1.7))
+    placas = [((-0.85, -0.6, 8.9), (1.1, 0.7, 0.85), 15), ((0.85, -0.6, 8.9), (1.1, 0.7, 0.85), -15),
+              ((-0.6, -0.75, 7.6), (0.75, 0.5, 0.6), 5), ((0.6, -0.75, 7.6), (0.75, 0.5, 0.6), -5),
+              ((0, -0.8, 7.0), (0.9, 0.5, 0.5), 0), ((-1.5, 0, 8.4), (0.8, 1.1, 1.2), 0),
+              ((1.5, 0, 8.4), (0.8, 1.1, 1.2), 0), ((0, 0.9, 8.6), (1.6, 0.6, 1.4), 0)]
+    for (px, py, pz), esc, rz in placas:
+        _roca(raiz, roca, 0.95, (px, py, b + pz - 1.0 + 1.0), esc=esc, rot=(0, 0, rz))
+    cilindro(raiz, roca, 1.0, 1.25, 1.2, (0, 0, b + 6.8), lados=7)  # cintura
+    _aro(raiz, hierro, 0.55, 0.1, (0, -1.2, b + 8.7), rot=(90, 0, 0))
+    _esfera(raiz, fuego, 0.42, (0, -1.2, b + 8.7), nombre="nucleo_pecho")
+    caja(raiz, roca, (1.7, 1.3, 0.6), (0, 0.1, b + 10.0), bisel=0.1)  # cuello
+
+    # --- Cabeza demoníaca con cuernos en llamas
+    _roca(raiz, roca, 0.7, (0, -0.05, b + 11.0), esc=(0.95, 1.0, 1.15), sub=2)
+    caja(raiz, hierro, (1.0, 0.45, 0.35), (0, -0.55, b + 10.6), bisel=0.08)  # mandíbula
+    caja(raiz, lava, (0.6, 0.05, 0.08), (0, -0.79, b + 10.65), bisel=0.0)  # boca
+    for s in (-1, 1):
+        caja(raiz, fuego, (0.25, 0.05, 0.09), (s * 0.24, -0.72, b + 11.15), rot=(0, s * 20, 0), bisel=0.0)  # ojos
+        caja(raiz, roca, (0.4, 0.3, 0.14), (s * 0.25, -0.62, b + 11.32), rot=(0, s * 25, 0), bisel=0.0)  # cejas
+        _cuerno(raiz, roca, (s * 0.45, 0, b + 11.5), s)
+        vacio(raiz, f"fuego_cuerno_{'d' if s > 0 else 'i'}", (s * 1.5, 0, b + 13.2))
+    cilindro(raiz, roca, 0.2, 0.0, 0.8, (0, -0.35, b + 11.75), lados=5, rot=(-20, 0, 0), bisel=0.0)
+    vacio(raiz, "fuego_cabeza", (0, 0.1, b + 11.9))
+
+    # --- Hombreras de roca con púas y fuego
+    for s in (-1, 1):
+        hx = s * 2.5
+        _roca(raiz, roca, 1.1, (hx, 0.05, b + 9.9), esc=(1.25, 1.2, 0.9), sub=2)
+        _roca(raiz, roca, 0.9, (hx + s * 0.4, 0.05, b + 9.3), esc=(1.0, 1.2, 0.7))
+        caja(raiz, lava, (0.06, 1.6, 0.06), (hx + s * 0.3, 0, b + 9.7), rot=(0, s * 30, 0), bisel=0.0)
+        for k in range(3):
+            cilindro(raiz, roca, 0.28, 0.0, 1.4 - k * 0.25, (hx + s * (0.2 + k * 0.45), 0.2 - k * 0.3, b + 10.7 - k * 0.2),
+                     lados=5, rot=(-10 + k * 10, s * (25 + k * 15), 0), bisel=0.0)
+        vacio(raiz, f"fuego_hombro_{'d' if s > 0 else 'i'}", (hx + s * 0.8, 0.3, b + 10.6))
+
+    # --- Brazos
+    manos = {}
+    for s, rot_hombro, rot_codo in ((-1, (-5, 20, 0), (-30, 0, 0)), (1, (-15, -22, 0), (-45, 0, 0))):
+        h = _pivote(raiz, (s * 2.6, 0, b + 9.3), rot_hombro)
+        cilindro(h, lava, 0.45, 0.4, 2.0, (0, 0, -1.0), lados=8, bisel=0.0)
+        _roca(h, roca, 0.65, (0, 0, -0.8), esc=(1.0, 1.0, 1.4))
+        _roca(h, roca, 0.5, (s * 0.35, 0, -1.6), esc=(0.8, 1.0, 1.0))
+        c = _pivote(h, (0, 0, -2.05), rot_codo)
+        _roca(c, hierro, 0.45, (0, 0, 0))
+        cilindro(c, lava, 0.45, 0.55, 1.9, (0, 0, -1.0), lados=8, bisel=0.0)
+        _roca(c, roca, 0.7, (0, 0, -1.0), esc=(1.0, 1.0, 1.5))
+        cilindro(c, roca, 0.2, 0.0, 0.9, (s * 0.6, 0, -0.8), lados=5, rot=(0, s * 75, 0), bisel=0.0)
+        mano = _pivote(c, (0, 0, -2.25), (0, 0, 0))
+        _roca(mano, roca, 0.5, (0, 0, 0), esc=(1.0, 1.0, 0.9))
+        for k in range(3):  # garras
+            cilindro(mano, roca, 0.1, 0.0, 0.5, ((k - 1) * 0.25, -0.35, -0.35), lados=4, rot=(150, 0, 0), bisel=0.0)
+        manos[s] = mano
+
+    # --- Espada dentada de lava (apunta hacia abajo y adelante)
+    bpy.context.view_layer.update()
+    pm = manos[1].matrix_world.translation.copy()
+    espada = _pivote(raiz, tuple(pm), (-150, 30, 0))
+    cilindro(espada, hierro, 0.14, 0.14, 1.1, (0, 0, -0.1), lados=8)
+    caja(espada, hierro, (1.4, 0.4, 0.3), (0, 0, 0.55), bisel=0.06)
+    for s in (-1, 1):
+        cilindro(espada, roca, 0.15, 0.0, 0.7, (s * 0.8, 0, 0.75), lados=4, rot=(0, s * 50, 0), bisel=0.0)
+    caja(espada, roca, (0.75, 0.16, 5.0), (0, 0, 3.2), bisel=0.02)
+    caja(espada, lava, (0.25, 0.18, 4.6), (0, 0, 3.1), bisel=0.0)
+    for k in range(6):  # dientes del filo
+        z = 1.3 + k * 0.75
+        cilindro(espada, roca, 0.16, 0.0, 0.55, (0.45, 0, z), lados=4, rot=(0, 60, 0), bisel=0.0)
+        if k % 2 == 0:
+            cilindro(espada, roca, 0.12, 0.0, 0.4, (-0.42, 0, z + 0.3), lados=4, rot=(0, -60, 0), bisel=0.0)
+    punta = cilindro(espada, lava, 0.38, 0.0, 1.3, (0, 0, 6.3), lados=4, bisel=0.0)
+    punta.scale = (1.0, 0.25, 1.0)
+    vacio(espada, "fuego_espada", (0, 0, 5.0))
+    exportar(raiz, "coloso_rojo")
+    return raiz
+
+
 def main():
     for faccion in ("azul", "rojo"):
         limpiar()
@@ -527,7 +691,7 @@ def main():
         if faccion == "azul":
             coloso_cuantico()
         else:
-            coloso(faccion)
+            coloso_igneo()
         limpiar()
         pilon(faccion)
     limpiar()
