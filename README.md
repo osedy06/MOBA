@@ -1,6 +1,6 @@
 # MOBA PvP (prototipo en Godot 4)
 
-MOBA de 2 carriles **full PvP**: sin creeps, sin farmeo, sin oro. Se gana peleando.
+MOBA 5v5 de **5 carriles full PvP** (un duelo por carril): sin creeps, sin farmeo, sin oro. Se gana peleando.
 
 ![Vista del mapa](docs/vista-mapa.png)
 
@@ -17,42 +17,43 @@ MOBA de 2 carriles **full PvP**: sin creeps, sin farmeo, sin oro. Se gana pelean
 - En la misma red (LAN) basta la IP local del host. Por internet el host debe abrir el puerto 7777 UDP en su router, o usar algo tipo Tailscale/ZeroTier/Radmin VPN.
 - Los equipos se reparten solos para que siempre queden parejos.
 
-## Look visual del mapa
+## El mapa
 
-El mapa es un **terreno** donde se puede caminar por todas partes. Los carriles, puentes, núcleo y bases son caminos de piedra con luces cyan (lado azul) y naranja (lado rojo). Todo está hecho por código, sin modelos descargados, siguiendo 8 pasos (modelo, color base, textura, shading, luces, niebla, partículas y post-proceso):
+Sale del boceto de Edu: base **roja a la izquierda**, **azul a la derecha** y 5 caminos que llegan a una columna central. En esa columna, de arriba a abajo: zona de pelea, guarida de jefe, zona de pelea, **arena** (coliseo), zona de pelea, guarida de jefe y zona de pelea.
 
-- **Terreno** (`shaders/terreno.gdshader`): losas con juntas, grietas y charcos que brillan como espejo en los caminos; fuera del camino, suelo frío con vetas cuánticas del lado azul, roca quemada con grietas de lava del lado rojo y tierra violeta cerca del núcleo. Alrededor, acantilados.
-- **Cobertura**: rocas con cristales entre carriles (tienen colisión, sirven para esconderse). Están puestas para el lado azul y espejadas para el rojo.
-- **Núcleo de Singularidad**: muro con 4 entradas (una por puente), 8 braseros con fuego y un agujero negro con disco de acreción girando (`shaders/agujero.gdshader`).
-- **Bases**: pilones con cristales (azul) o púas de forja con fuego (rojo), y Colosos más grandes con detalles de su facción.
-- **Luces**: luna fría, faroles cálidos en las zonas de pelea, luces de facción en bases, torres y cristales.
-- **Niebla, partículas y post-proceso**: niebla volumétrica suave, polvo estelar, chispas de forja, motas cuánticas, glow, contraste, oclusión ambiental, reflejos, viñeta y grano.
-- **Cielo** (`shaders/cielo.gdshader`): nebulosa azul del lado azul, roja del lado rojo y estrellas.
+- **Zonas de pelea** (rectángulos de piedra): donde cada carril choca con el del rival.
+- **Arena**: coliseo romano en el centro. Al inicio es la zona de pelea del carril medio; más adelante ahí sale el **jefe final** (pelea 5v5). Tiene entradas por los 4 lados, así que el mid rota rápido a las guaridas de arriba y abajo.
+- **Guaridas de jefe** (pentágonos de lava): jefes que exigirán rotar el mid y los carriles cercanos. Los jefes todavía no están.
+- Fuera de los caminos se camina, pero árboles, rocas, muros y columnas bloquean el paso.
+
+El escenario se hace en Blender con `tools/blender/mapa_terreno.py` (corre también sin abrir Blender, con `pip install bpy`). Ese script exporta `assets/mapa/mapa_terreno.glb` (lo que se ve) y `assets/mapa/mapa_colisiones.json` (lo que bloquea), y Godot arma con eso las colisiones y la navegación. Si cambias el mapa en Blender, vuelve a correr el script y reemplaza esos dos archivos.
+
+```
+python tools/blender/mapa_terreno.py --out assets/mapa            # .blend, .glb y colisiones
+python tools/blender/mapa_terreno.py --out /tmp/mapa --render     # además, renders de Cycles
+```
 
 Si el PC va lento, desmarca **Efectos visuales altos** en el menú (o arranca con `-- --gfx=bajo`): apaga la niebla volumétrica, SSAO, reflejos y el grano, y reduce las partículas.
-
-![Base azul](docs/vista-base-azul.png)
-![Base roja](docs/vista-base-roja.png)
 
 ## Controles
 
 | Tecla | Acción |
 |---|---|
-| Clic derecho | Mover / atacar (clic sobre un enemigo o estructura) |
+| Clic derecho | Mover / atacar (clic sobre un enemigo o estructura). Sostenido: el héroe sigue al mouse |
 | Q / W / E / R | Habilidades (R = definitiva), apuntan hacia el mouse |
 | S | Parar |
-| Y | Fijar / soltar cámara |
+| Y | Fijar / soltar la cámara en tu héroe (arranca suelta, como en los MOBA clásicos) |
 | Espacio (mantener) | Centrar cámara en tu héroe |
-| Flechas o bordes de pantalla | Mover la cámara |
-| Rueda | Zoom |
+| Bordes de pantalla, flechas o rueda presionada y arrastrar | Mover la cámara |
+| Rueda | Zoom (suave) |
+| Minimapa (abajo a la derecha) | Clic izquierdo o arrastrar: mover la cámara. Clic derecho: mandar al héroe ahí |
 
 ## Reglas
 
-- **Mapa espejado**: el mapa es simétrico respecto a la diagonal, así que ningún equipo tiene ventaja de terreno. Todo el suelo es plano y se puede caminar fuera de los caminos; las rocas con cristales bloquean el paso.
-- **Carriles**: top y bot, cada uno con una torre (titán de carril) por equipo y una **zona de pelea limpia** en la esquina.
-- **Núcleo de singularidad**: plaza central amurallada con 4 entradas; los puentes la conectan con ambos carriles para rotar.
+- **Mapa espejado**: izquierda/derecha (un equipo contra el otro) y arriba/abajo (carriles), así que ningún equipo ni carril tiene ventaja.
+- **5 carriles**: borde de arriba, interno de arriba, medio, interno de abajo y borde de abajo. Cada uno tiene una torre (titán de carril) por equipo. Los bots se reparten entre los 5.
 - **Zona de colosos**: cada base es un disco plano donde está el Coloso. Dentro de tu base te curas rápido y tu Coloso dispara a los enemigos.
-- El **Coloso tiene escudo** mientras sus 2 torres sigan en pie. Tumba al menos una torre para poder pegarle.
+- El **Coloso tiene escudo** mientras le quede alguna torre en pie. Hay que tumbar las 5 torres del rival para poder pegarle.
 - **Gana** el equipo que destruya el Coloso enemigo.
 - Al morir reapareces en tu base en 6 s.
 

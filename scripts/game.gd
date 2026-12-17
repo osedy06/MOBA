@@ -21,9 +21,14 @@ var score := [0, 0]
 var game_over := false
 var winner := -1
 
-var cam_locked := true
-var cam_focus := Vector3(-50, 0, 50)
+# Cámara estilo MOBA: libre por defecto (bordes de pantalla, flechas, arrastre con
+# la rueda presionada, clic en el minimapa), Y la fija al héroe y Espacio lo centra.
+var cam_locked := false
+var cam_focus := Vector3(80, 0, 0)
 var cam_zoom := 1.0
+var cam_zoom_target := 1.0
+var _drag_pan := false
+var _hold_move_t := 0.0
 
 # Servidor.
 var _projectiles := {}
@@ -125,7 +130,7 @@ func server_add_player(pid: int, pname: String, htype: String, bot := false) -> 
 		_bot_counter += 1
 		node_name = "bot%d" % _bot_counter
 		pid = -_bot_counter
-		lane = _bot_counter % 2
+		lane = _bot_counter % GD.LANE_COUNT
 	var spawn_offset := Vector3((_bot_counter % 3) - 1, 0, 0) * 1.5
 	spawner.spawn({
 		"node_name": node_name,
@@ -438,22 +443,41 @@ func _process(delta: float) -> void:
 	if Input.is_action_pressed("cam_down"):
 		pan.z += 1
 	var vp := get_viewport()
-	if not cam_locked and DisplayServer.window_is_focused():
+	if not cam_locked and not _drag_pan and DisplayServer.window_is_focused():
 		var mp := vp.get_mouse_position()
 		var size := vp.get_visible_rect().size
-		if mp.x < 8: pan.x -= 1
-		if mp.x > size.x - 8: pan.x += 1
-		if mp.y < 8: pan.z -= 1
-		if mp.y > size.y - 8: pan.z += 1
+		if mp.x < 10: pan.x -= 1
+		if mp.x > size.x - 10: pan.x += 1
+		if mp.y < 10: pan.z -= 1
+		if mp.y > size.y - 10: pan.z += 1
 	if pan != Vector3.ZERO:
 		cam_locked = false
-		cam_focus += pan.normalized() * 45.0 * delta
+		cam_focus += pan.normalized() * 60.0 * cam_zoom * delta
 	if local_hero and is_instance_valid(local_hero) and (cam_locked or Input.is_action_pressed("cam_center")):
-		cam_focus = cam_focus.lerp(local_hero.position, min(1.0, delta * 10.0))
-	cam_focus.x = clamp(cam_focus.x, -75, 75)
-	cam_focus.z = clamp(cam_focus.z, -75, 75)
+		cam_focus = cam_focus.lerp(local_hero.position, min(1.0, delta * 12.0))
+	# Clic derecho sostenido: sigue moviendo al héroe hacia el mouse.
+	var over_minimap: bool = hud != null and hud.minimap != null and hud.minimap.get_global_rect().has_point(vp.get_mouse_position())
+	if Input.is_action_pressed("order") and not over_minimap and local_hero and is_instance_valid(local_hero) and not game_over:
+		_hold_move_t -= delta
+		if _hold_move_t <= 0.0:
+			_hold_move_t = 0.12
+			if pick_target(mouse_ground()) == null:
+				req_move.rpc_id(1, mouse_ground())
+	cam_zoom = lerpf(cam_zoom, cam_zoom_target, min(1.0, delta * 10.0))
+	cam_focus.x = clamp(cam_focus.x, -GD.PLAY_A, GD.PLAY_A)
+	cam_focus.z = clamp(cam_focus.z, -GD.PLAY_B, GD.PLAY_B - 6.0)
+	_place_camera()
+
+
+func _place_camera() -> void:
 	camera.position = cam_focus + Vector3(0, 24, 19) * cam_zoom
 	camera.look_at(cam_focus, Vector3.UP)
+
+
+## Mueve la cámara a un punto del mapa (la usa el minimapa).
+func cam_jump(p: Vector3) -> void:
+	cam_locked = false
+	cam_focus = Vector3(p.x, 0, p.z)
 
 
 func mouse_ground() -> Vector3:
@@ -484,9 +508,16 @@ func pick_target(p: Vector3) -> Node:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			cam_zoom = clamp(cam_zoom - 0.08, 0.5, 1.6)
+			cam_zoom_target = clamp(cam_zoom_target - 0.1, 0.5, 1.8)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			cam_zoom = clamp(cam_zoom + 0.08, 0.5, 1.6)
+			cam_zoom_target = clamp(cam_zoom_target + 0.1, 0.5, 1.8)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		_drag_pan = event.pressed
+	elif event is InputEventMouseMotion and _drag_pan:
+		# Arrastrar con la rueda presionada: el mapa sigue al mouse.
+		cam_locked = false
+		var k := 0.06 * cam_zoom
+		cam_focus -= Vector3(event.relative.x, 0, event.relative.y) * k
 	if local_hero == null or not is_instance_valid(local_hero) or game_over:
 		return
 	if event.is_action_pressed("order"):
@@ -497,6 +528,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			req_move.rpc_id(1, p)
 			_click_marker(p)
+		_hold_move_t = 0.25
 	elif event.is_action_pressed("ability_1"):
 		req_cast.rpc_id(1, 0, mouse_ground())
 	elif event.is_action_pressed("ability_2"):

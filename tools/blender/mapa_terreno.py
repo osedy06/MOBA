@@ -21,22 +21,34 @@ from mathutils import Vector, noise
 # --------------------------------------------------------------------------
 # Distribución (unidades = metros). X: izquierda/derecha, Y: abajo/arriba.
 # --------------------------------------------------------------------------
-PLAY_A, PLAY_B = 100.0, 60.0      # elipse de la zona jugable
-RING_A, RING_B = 80.0, 47.0      # carriles de arriba y abajo (anillo exterior)
-INNER_A, INNER_B = 30.0, 23.0    # camino que rodea la arena
+PLAY_A, PLAY_B = 100.0, 68.0      # elipse de la zona jugable
 BASE_X = 80.0                    # centro de cada base
 BASE_R = 17.0
-ARENA_R = 15.0
-PIT_Y = 32.0                     # fosos arriba/abajo
-PIT_R = 7.0
-PONDS = [(27.0, 31.0, 7.0, 4.5), (25.0, 12.0, 4.5, 3.0)]   # (x, y, rx, ry) por cuadrante
-RUINS = [(38.0, 30.0), (58.0, 25.0)]
-# Tramos de camino por cuadrante (x>=0, y>=0); se espejan solos.
-SEGMENTS = [
-    ((BASE_X - 14, 0.0), (INNER_A, 0.0), 4.5),                          # carril medio
-    ((INNER_A * 0.72, INNER_B * 0.69), (RING_A * 0.6, RING_B * 0.8), 3.0),  # jungla: arena -> carril lateral
-    ((9.0, INNER_B), (5.0, PIT_Y - PIT_R + 1), 3.2),                    # arena -> foso
+ARENA_R = 19.0                   # coliseo: cabe la pelea 5v5 contra el jefe final
+PIT_Y = 40.0                     # guaridas de jefe (pentágonos) entre las zonas de pelea
+PIT_R = 5.5
+PONDS = [(28.0, 13.0, 5.0, 3.0), (50.0, 33.0, 5.0, 3.0)]   # (x, y, rx, ry) por cuadrante
+RUINS = [(22.0, 40.0), (47.0, 13.0)]
+# 5 carriles (5v5, un duelo por carril): exterior arriba, interior arriba, central
+# (cruza la arena), interior abajo y exterior abajo. Se definen en el cuadrante
+# x>=0, y>=0 y se espejan solos en X y en Y.
+LANE_HW = 4.0
+LANES = [
+    [(BASE_X, 0.0), (66.0, 38.0), (36.0, 53.0), (0.0, 53.0)],   # exterior
+    [(BASE_X, 0.0), (58.0, 16.0), (42.0, 27.0), (0.0, 27.0)],   # interior
+    [(BASE_X, 0.0), (0.0, 0.0)],                                # central
 ]
+SEGMENTS = [(l[i], l[i + 1], LANE_HW) for l in LANES for i in range(len(l) - 1)]
+# Zonas de pelea (rectángulos del boceto): donde cada carril llega a la columna central
+# chocan los dos equipos. El carril central pelea dentro de la arena (ahí sale el jefe final).
+PLAZAS = [(0.0, 53.0), (0.0, 27.0)]   # (x, y) del centro; se espejan en Y
+PLAZA_HX, PLAZA_HY = 9.0, 4.5
+# Salidas de los carriles en el muro de la base (grados desde la dirección al centro).
+LANE_EXITS = [0.0]
+for _l in LANES[:2]:
+    _dx, _dy = _l[1][0] - _l[0][0], _l[1][1] - _l[0][1]
+    _a = math.degrees(math.atan2(_dy, -_dx))
+    LANE_EXITS += [_a, -_a]
 
 
 def smooth(e0, e1, x):
@@ -62,9 +74,7 @@ def path_mask(x, y):
     """1 = camino de tierra, 0 = pasto. Simétrico en X y Y."""
     x, y = abs(x), abs(y)
     wob = 1.4 * noise.noise(Vector((x * 0.22, y * 0.22, 3.0)))
-    m = 1 - smooth(3.8, 5.6, ellipse_dist(x, y, RING_A, RING_B) + wob)
-    if math.hypot(x, y) > ARENA_R - 1:
-        m = max(m, 1 - smooth(2.8, 4.4, ellipse_dist(x, y, INNER_A, INNER_B) + wob))
+    m = 0.0
     for a, b, w in SEGMENTS:
         m = max(m, 1 - smooth(w - 0.6, w + 1.2, seg_dist((x, y), a, b) + wob))
     return m
@@ -76,6 +86,8 @@ def zone(x, y):
         return "base"
     if math.hypot(ax, ay) < ARENA_R + 1:
         return "arena"
+    if any(abs(ax - px) < PLAZA_HX and abs(ay - py) < PLAZA_HY for px, py in PLAZAS):
+        return "plaza"
     if math.hypot(ax, ay - PIT_Y) < PIT_R + 2:
         return "foso"
     return "campo"
@@ -99,7 +111,7 @@ def height(x, y):
     h = 0.0
     z = zone(x, y)
     if z == "campo" and r < 0.98:
-        h += 0.35 * noise.noise(Vector((x * 0.08, y * 0.08, 1.0))) * (1 - path_mask(x, y))
+        h += 0.15 * noise.noise(Vector((x * 0.08, y * 0.08, 1.0))) * (1 - path_mask(x, y))
         h -= 1.6 * pond_depth(x, y)
     if z == "foso":
         d = math.hypot(abs(x), abs(y) - PIT_Y)
@@ -221,6 +233,10 @@ def terrain(c):
                 gx = abs(math.fmod(x + 300, 3.0) - 1.5) > 1.38
                 gy = abs(math.fmod(y + 300, 3.0) - 1.5) > 1.38
                 col = STONE * (0.9 + 0.2 * n) * (0.6 if (gx or gy) else 1.0)
+            elif z == "plaza":
+                gx = abs(math.fmod(x + 300, 2.25) - 1.125) > 1.02
+                gy = abs(math.fmod(y + 300, 2.25) - 1.125) > 1.02
+                col = Vector((0.40, 0.38, 0.36)) * (0.9 + 0.2 * n) * (0.6 if (gx or gy) else 1.0)
             elif z == "arena":
                 col = Vector((0.45, 0.40, 0.32)) * (0.85 + 0.25 * n)
             elif z == "foso":
@@ -262,13 +278,8 @@ def terrain(c):
     bump.inputs["Strength"].default_value = 0.35
     nt.links.new(tex.outputs["Fac"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    mix = nt.nodes.new("ShaderNodeMix")
-    mix.data_type = "RGBA"
-    mix.blend_type = "MULTIPLY"
-    mix.inputs["Factor"].default_value = 0.35
-    nt.links.new(a.outputs["Color"], mix.inputs[6])
-    nt.links.new(tex.outputs["Color"], mix.inputs[7])
-    nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+    # El color va directo del atributo para que el .glb lo exporte (COLOR_0) y Godot lo use.
+    nt.links.new(a.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.92
     me.materials.append(m)
     return o
@@ -308,50 +319,58 @@ def pits(c):
     rock = mat("RocaOscura", (0.09, 0.07, 0.06), rough=0.9)
     rnd = random.Random(7)
     for sy in (1, -1):
-        prim("cyl", c, "FosoLava", (0, sy * PIT_Y, -1.95), (PIT_R - 0.8, PIT_R - 0.8, 0.05),
-             material=lava, vertices=48)
-        # púas de roca alrededor (espejadas en X)
-        for k in range(7):
-            ang = math.radians(15 + k * 25)
-            for sx in (1, -1):
-                r = PIT_R + 1.2 + rnd.uniform(-0.5, 0.8)
+        prim("cyl", c, "GuaridaJefe", (0, sy * PIT_Y, -1.95), (PIT_R - 0.4, PIT_R - 0.4, 0.05),
+             rot=(0, 0, math.radians(90 if sy > 0 else -90)),
+             material=lava, vertices=5)
+    # púas de roca a los lados del foso (no tapan los carriles de arriba y abajo);
+    # mismas medidas en los 4 lados para que quede espejado.
+    spikes = [(math.radians(a), PIT_R + 1.0 + rnd.uniform(0, 0.6), rnd.uniform(2.5, 4.5)) for a in (-45, -22, 0, 22, 45)]
+    for ang, r, h in spikes:
+        for sx in (1, -1):
+            for sy in (1, -1):
                 x = sx * math.cos(ang) * r
-                y = sy * (PIT_Y + math.sin(ang) * r * (1 if sy > 0 else 1))
-                if abs(math.sin(ang)) < 0.25 and False:
-                    continue
-                h = rnd.uniform(2.5, 5.5)
-                # deja abierta la entrada que mira a la arena
-                if math.sin(ang) < -0.3:
-                    continue
-                prim("cone", c, "Pua", (x, y if sy > 0 else -abs(y), h / 2 - 0.5), (1.3, 1.3, h / 2),
-                     rot=(rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), 0), material=rock, vertices=6)
+                y = sy * (PIT_Y + math.sin(ang) * r)
+                prim("cone", c, "Pua", (x, y, h / 2 - 0.5), (0.9, 0.9, h / 2), material=rock, vertices=6)
 
 
 # --------------------------------------------------------------------------
 # Arquitectura
 # --------------------------------------------------------------------------
 def wall_arc(c, center, radius, a0, a1, height, m, gaps=(), seg=6.0, torch=None, pillars=True):
+    """Muro en arco de a0 a a1 (grados) con huecos (centro, medio ancho en grados).
+    Cada tramo entre huecos se reparte en piezas iguales, así el muro queda espejado
+    si los huecos lo están."""
     cx, cy = center
-    length = math.radians(a1 - a0) * radius
-    n = max(1, int(length / seg))
-    step = (a1 - a0) / n
-    for k in range(n + 1):
-        ang = a0 + k * step
-        if any(abs((ang - g + 180) % 360 - 180) < w for g, w in gaps):
+    cuts = []
+    for g, w in gaps:
+        for k in (-1, 0, 1):
+            cuts.append((g + 360 * k - w, g + 360 * k + w))
+    cuts.sort()
+    spans, start = [], a0
+    for lo, hi in cuts:
+        if hi <= start or lo >= a1:
             continue
-        rad = math.radians(ang)
-        px, py = cx + math.cos(rad) * radius, cy + math.sin(rad) * radius
-        if pillars:
-            prim("cube", c, "Pilar", (px, py, height / 2 + 0.3), (0.9, 0.9, height / 2 + 0.3), rot=(0, 0, rad), material=m)
-        if torch is not None and k % 2 == 0:
-            torch(px, py, height + 0.6)
-        if k < n:
-            mid = math.radians(ang + step / 2)
-            if any(abs((ang + step / 2 - g + 180) % 360 - 180) < w for g, w in gaps):
-                continue
-            mx, my = cx + math.cos(mid) * radius, cy + math.sin(mid) * radius
-            l = math.radians(step) * radius
-            prim("cube", c, "Muro", (mx, my, height / 2), (0.45, l / 2, height / 2), rot=(0, 0, mid), material=m)
+        if lo > start:
+            spans.append((start, lo))
+        start = max(start, hi)
+    if start < a1:
+        spans.append((start, a1))
+    for s0, s1 in spans:
+        n = max(1, round(math.radians(s1 - s0) * radius / seg))
+        step = (s1 - s0) / n
+        for k in range(n + 1):
+            ang = s0 + k * step
+            rad = math.radians(ang)
+            px, py = cx + math.cos(rad) * radius, cy + math.sin(rad) * radius
+            if pillars:
+                prim("cube", c, "Pilar", (px, py, height / 2 + 0.3), (0.9, 0.9, height / 2 + 0.3), rot=(0, 0, rad), material=m)
+            if torch is not None and k % 2 == 0:
+                torch(px, py, height + 0.6)
+            if k < n:
+                mid = math.radians(ang + step / 2)
+                mx, my = cx + math.cos(mid) * radius, cy + math.sin(mid) * radius
+                l = math.radians(step) * radius
+                prim("cube", c, "Muro", (mx, my, height / 2), (0.45, l / 2 + 0.05, height / 2), rot=(0, 0, mid), material=m)
 
 
 def make_torch(c, color, light_color, energy=120):
@@ -376,12 +395,13 @@ def make_torch(c, color, light_color, energy=120):
 def bases(c):
     stone = mat("PiedraMuro", (0.30, 0.30, 0.32), rough=0.85)
     trim = mat("Oro", (0.6, 0.45, 0.2), rough=0.35, metal=1.0)
-    for side, col, lcol, name in ((-1, (0.25, 0.7, 1.0), (0.4, 0.75, 1.0), "Azul"),
-                                  (1, (1.0, 0.45, 0.12), (1.0, 0.55, 0.25), "Roja")):
+    # Como en el boceto de Edu: base roja a la izquierda, azul a la derecha.
+    for side, col, lcol, name in ((1, (0.25, 0.7, 1.0), (0.4, 0.75, 1.0), "Azul"),
+                                  (-1, (1.0, 0.45, 0.12), (1.0, 0.55, 0.25), "Roja")):
         cx = side * BASE_X
         torch = make_torch(c, col, lcol, 90)
         face = 180 if side > 0 else 0  # hacia el centro
-        gaps = [(face, 9), (face + 52, 8), (face - 52, 8)]
+        gaps = [(face + side * e, 10) for e in LANE_EXITS]
         a0, a1 = (face - 100, face + 100)
         wall_arc(c, (cx, 0), BASE_R + 1.5, a0, a1, 2.6, stone, gaps=gaps, seg=5.0, torch=torch)
         # pedestal + cristal
@@ -424,17 +444,40 @@ def arena(c):
              (0.6, 0.6, 2.6), material=stone, vertices=10)
         a2 = math.radians(ang + 5)
         if not any(abs((ang + 5 - g + 180) % 360 - 180) < w for g, w in gaps):
+            half = ARENA_R * math.radians(10) / 2 + 0.3
             prim("cube", c, "Dintel", (math.cos(a2) * ARENA_R, math.sin(a2) * ARENA_R, 5.4),
-                 (0.7, ARENA_R * math.radians(10) / 2 + 0.3, 0.35), rot=(0, 0, a2), material=stone)
+                 (0.7, half, 0.35), rot=(0, 0, a2), material=stone)
+            # segundo piso de arcos, como un coliseo romano
+            prim("cube", c, "Cornisa", (math.cos(a2) * ARENA_R, math.sin(a2) * ARENA_R, 8.9),
+                 (0.7, half, 0.3), rot=(0, 0, a2), material=stone)
+        prim("cyl", c, "Columna2", (math.cos(a) * ARENA_R, math.sin(a) * ARENA_R, 7.2),
+             (0.45, 0.45, 1.5), material=stone, vertices=10)
     # círculo de runas en el piso
     prim("torus", c, "AnilloRunas", (0, 0, 0.05), (1, 1, 0.08), material=gold,
-         major_radius=7.0, minor_radius=0.15, major_segments=64)
+         major_radius=9.0, minor_radius=0.15, major_segments=64)
     prim("torus", c, "AnilloRunas2", (0, 0, 0.05), (1, 1, 0.08), material=gold,
-         major_radius=4.2, minor_radius=0.1, major_segments=48)
+         major_radius=5.5, minor_radius=0.1, major_segments=48)
     for k in range(8):
         a = math.radians(22.5 + 45 * k)
-        prim("cyl", c, "Runa", (math.cos(a) * 7, math.sin(a) * 7, 0.08), (0.7, 0.7, 0.05),
+        prim("cyl", c, "Runa", (math.cos(a) * 9, math.sin(a) * 9, 0.08), (0.7, 0.7, 0.05),
              material=gold, vertices=12)
+
+
+def plazas(c):
+    """Zonas de pelea: losas, obeliscos con fuego en las esquinas y el estrado del jefe final."""
+    stone = mat("PiedraMuro", (0.30, 0.30, 0.32), rough=0.85)
+    torch = make_torch(c, (1.0, 0.75, 0.3), (1.0, 0.75, 0.4), 60)
+    for px, py in PLAZAS:
+        for sy in (1, -1):
+            for sx in (1, -1):
+                for dy in (PLAZA_HY + 0.8, -PLAZA_HY - 0.8):
+                    x, y = sx * (PLAZA_HX + 0.8), sy * py + dy
+                    prim("cube", c, "Obelisco", (x, y, 1.6), (0.6, 0.6, 1.6), material=stone)
+                    torch(x, y, 3.4)
+    # Estrado del jefe final en el centro de la arena (rectángulo azul del boceto).
+    glow = mat("JefeFinal", (0.2, 0.6, 1.0), emit=(0.25, 0.65, 1.0), strength=3)
+    prim("cube", c, "EstradoJefeFinal", (0, 0, 0.25), (4.5, 2.8, 0.25), material=stone)
+    prim("cube", c, "EstradoBorde", (0, 0, 0.52), (4.3, 2.6, 0.03), material=glow)
 
 
 def ruins(c):
@@ -464,18 +507,19 @@ def boundary(c):
         t0 = 2 * math.pi * k / n
         t1 = 2 * math.pi * (k + 1) / n
         # sin muro frente a las bases (detrás van los portales)
-        if abs(math.cos(t0)) > 0.93:
+        if abs(math.cos((t0 + t1) / 2)) > 0.93:
             continue
         p0 = Vector((a * math.cos(t0), b * math.sin(t0), 0))
         p1 = Vector((a * math.cos(t1), b * math.sin(t1), 0))
         mid = (p0 + p1) / 2
         d = p1 - p0
-        if k % 3 == 2:
+        kk = min(k % 32, 31 - k % 32)  # índice plegado: mismo patrón en los 4 cuadrantes
+        if kk % 3 == 2:
             continue  # tramos derrumbados
         prim("cube", c, "MuroBorde", (mid.x, mid.y, 0.9), (d.length / 2, 0.5, 0.9),
              rot=(0, 0, math.atan2(d.y, d.x)), material=stone)
-        if k % 4 == 0:
-            torch(p0.x, p0.y, 2.0)
+        if kk % 4 == 0:
+            torch(mid.x, mid.y, 2.0)
 
 
 # --------------------------------------------------------------------------
@@ -552,11 +596,11 @@ def scatter(c, protos):
         r = play_r(px, py)
         if zone(px, py) != "campo" or pond_depth(px, py) > 0.01:
             continue
-        if math.hypot(px, py) < INNER_A + 4 or math.hypot(px - BASE_X, py) < BASE_R + 5:
+        if math.hypot(px, py) < ARENA_R + 5 or math.hypot(px - BASE_X, py) < BASE_R + 5:
             continue
         if any(math.hypot(px - rx, py - ry) < 5.5 for rx, ry in RUINS):
             continue
-        if pond_depth(px * 0.85, py * 0.85) > 0.01 or math.hypot(px, py - PIT_Y) < PIT_R + 5:
+        if any(math.hypot((px - qx) / rx, (py - qy) / ry) < 1.7 for qx, qy, rx, ry in PONDS) or math.hypot(px, py - PIT_Y) < PIT_R + 5:
             continue
         if 0.985 < r < 1.09:
             continue  # cara del acantilado
@@ -634,8 +678,8 @@ def render(out, samples):
     scn.view_settings.view_transform = "AgX"
     scn.view_settings.look = "AgX - Medium High Contrast"
     shots = {
-        "mapa_vista": camera("CamVista", (0, -150, 150), (0, -4, 0), ortho=215),
-        "mapa_cenital": camera("CamCenital", (0, 0, 220), (0, 0.01, 0), ortho=230),
+        "mapa_vista": camera("CamVista", (0, -150, 150), (0, -4, 0), ortho=225),
+        "mapa_cenital": camera("CamCenital", (0, 0, 220), (0, 0.01, 0), ortho=240),
         "mapa_arena": camera("CamArena", (32, -58, 36), (0, 4, 0), lens=30),
         "mapa_base": camera("CamBase", (-40, -32, 30), (-80, 4, 0), lens=30),
     }
@@ -645,6 +689,41 @@ def render(out, samples):
         bpy.ops.render.render(write_still=True)
         print("render", scn.render.filepath)
     scn.camera = shots["mapa_vista"]
+
+
+BLOCK_R = {"pino": 0.9, "arbol": 1.0, "otono": 1.0, "roca": 0.9}
+
+
+def colisiones(path):
+    """Huellas que bloquean el paso, para que Godot arme colisiones y la malla de navegación.
+    Coordenadas de Godot: x = x de Blender, z = -y de Blender."""
+    import json
+    circles, boxes = [], []
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH":
+            continue
+        x, y = o.location.x, o.location.y
+        if play_r(x, y) > 0.99:
+            continue
+        kind = o.name.split(".")[0]
+        if kind in BLOCK_R:
+            circles.append([round(x, 2), round(-y, 2), round(BLOCK_R[kind] * o.scale.x, 2)])
+            continue
+        if not o.users_collection or o.users_collection[0].name != "Arquitectura":
+            continue
+        zs = [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
+        if min(zs) > 1.0 or max(zs) < 0.6:
+            continue  # elevado (dinteles) o a ras del piso (losas, runas)
+        prim_name = o.data.name.split(".")[0]
+        if prim_name.startswith("Cube"):
+            boxes.append([round(x, 2), round(-y, 2), round(abs(o.scale.x), 2), round(abs(o.scale.y), 2),
+                          round(o.rotation_euler.z, 4)])
+        else:
+            circles.append([round(x, 2), round(-y, 2), round(max(abs(o.scale.x), abs(o.scale.y)), 2)])
+    data = {"play_a": PLAY_A, "play_b": PLAY_B, "circles": circles, "boxes": boxes}
+    with open(path, "w") as f:
+        json.dump(data, f)
+    print("colisiones:", len(circles), "circulos,", len(boxes), "cajas")
 
 
 def main():
@@ -661,6 +740,7 @@ def main():
     pits(c_ter)
     bases(c_arq)
     arena(c_arq)
+    plazas(c_arq)
     ruins(c_arq)
     boundary(c_arq)
     n = scatter(c_veg, prototypes(c_veg))
@@ -669,10 +749,12 @@ def main():
     if "--render" in argv:
         render(out, samples)
     else:
-        camera("CamVista", (0, -150, 150), (0, -4, 0), ortho=215)
+        camera("CamVista", (0, -150, 150), (0, -4, 0), ortho=225)
     bpy.ops.wm.save_as_mainfile(filepath="%s/mapa_terreno.blend" % out)
+    colisiones("%s/mapa_colisiones.json" % out)
     bpy.ops.export_scene.gltf(filepath="%s/mapa_terreno.glb" % out, export_yup=True,
-                              export_apply=True, export_lights=False, export_cameras=False)
+                              export_apply=True, export_lights=False, export_cameras=False,
+                              export_vertex_color="ACTIVE")
 
 
 main()

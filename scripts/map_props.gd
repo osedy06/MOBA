@@ -57,11 +57,11 @@ static func ring_wall(parent: Node3D, center: Vector3, r: float, height: float, 
 		a += step
 
 
-## Núcleo: muro con huecos para los puentes, braseros, anillos y agujero negro animado.
+## Núcleo: muro con huecos para el carril central y los puentes, braseros, anillos y agujero negro animado.
 static func core(parent: Node3D, radius: float, metal: Material) -> void:
 	var gaps := []
-	for e in GD.BRIDGE_ENDS:
-		gaps.append(Vector3(e.x, 0, e.z).normalized())
+	for g in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		gaps.append(Vector3(g.x, 0, g.z).normalized())
 	ring_wall(parent, Vector3.ZERO, radius + 0.6, 1.4, gaps, 14.0, metal, FORGE)
 	# Braseros: dos entre cada par de puentes (los ángulos salen espejados solos).
 	var angles := []

@@ -175,6 +175,7 @@ func _screenshot(path: String) -> void:
 		game.cam_locked = false
 		game.cam_focus = Vector3(float(c[0]), 0, float(c[1]))
 		game.cam_zoom = float(c[2])
+		game.cam_zoom_target = game.cam_zoom
 		await get_tree().create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
