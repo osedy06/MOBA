@@ -16,10 +16,10 @@ uniform sampler2D cell_tex : filter_linear_mipmap, repeat_enable;
 
 // Caminos: segmentos (a.xz, b.xz) con medio ancho, y plazas circulares (centro, radio).
 uniform int seg_count = 0;
-uniform vec4 segs[16];
-uniform float seg_hw[16];
+uniform vec4 segs[24];
+uniform float seg_hw[24];
 uniform int circ_count = 0;
-uniform vec3 circs[24];
+uniform vec3 circs[32];
 
 varying vec3 wpos;
 varying vec3 wnrm;

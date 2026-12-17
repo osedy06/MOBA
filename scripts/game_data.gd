@@ -1,8 +1,9 @@
 extends RefCounted
 ## Datos fijos del juego: equipos, mapa, héroes y estructuras.
-## El mapa es simétrico respecto a la línea x = z: al cambiar (x, z) por (z, x)
-## la base azul queda donde la roja y cada carril queda sobre sí mismo.
-## Así ningún equipo tiene ventaja de terreno.
+## Mapa de 5 carriles (boceto de Edu): base azul a la derecha, roja a la izquierda.
+## Es simétrico con dos espejos: x -> -x cambia la base azul por la roja, y z -> -z
+## cambia los carriles de arriba por los de abajo. Así ningún equipo ni carril tiene ventaja.
+## El escenario visual sale de Blender (tools/blender/mapa_terreno.py -> assets/mapa/).
 
 const TEAM_BLUE := 0
 const TEAM_RED := 1
@@ -10,20 +11,34 @@ const TEAM_NAMES := ["Azul", "Rojo"]
 const TEAM_COLORS := [Color(0.25, 0.6, 1.0), Color(1.0, 0.35, 0.12)]
 
 # Bases (zona de colosos): discos planos, ahí se pelea el final de la partida.
-const BASE_POS := [Vector3(-50, 0, 50), Vector3(50, 0, -50)]
+const BASE_POS := [Vector3(80, 0, 0), Vector3(-80, 0, 0)]
 const BASE_RADIUS := 16.0
-const SPAWN_POS := [Vector3(-58, 0, 58), Vector3(58, 0, -58)]
+const SPAWN_POS := [Vector3(76, 0, 0), Vector3(-76, 0, 0)]
 
-# Carriles: base azul -> esquina -> base roja.
-const LANE_TOP_CORNER := Vector3(-50, 0, -50)
-const LANE_BOT_CORNER := Vector3(50, 0, 50)
+# Zona jugable: elipse (semiejes en x y z). Afuera hay acantilados.
+const PLAY_A := 96.0
+const PLAY_B := 65.0
+
+# 5 carriles (5v5: un duelo por carril, full PvP), de la base azul a la roja.
+#   0: borde de arriba   1: interno de arriba   2: medio (cruza la arena)
+#   3: interno de abajo  4: borde de abajo
+const LANES := [
+	[Vector3(80, 0, 0), Vector3(66, 0, -38), Vector3(36, 0, -53), Vector3(-36, 0, -53), Vector3(-66, 0, -38), Vector3(-80, 0, 0)],
+	[Vector3(80, 0, 0), Vector3(58, 0, -16), Vector3(42, 0, -27), Vector3(-42, 0, -27), Vector3(-58, 0, -16), Vector3(-80, 0, 0)],
+	[Vector3(80, 0, 0), Vector3(-80, 0, 0)],
+	[Vector3(80, 0, 0), Vector3(58, 0, 16), Vector3(42, 0, 27), Vector3(-42, 0, 27), Vector3(-58, 0, 16), Vector3(-80, 0, 0)],
+	[Vector3(80, 0, 0), Vector3(66, 0, 38), Vector3(36, 0, 53), Vector3(-36, 0, 53), Vector3(-66, 0, 38), Vector3(-80, 0, 0)],
+]
+const LANE_COUNT := 5
 const LANE_WIDTH := 8.0
-const CORNER_RADIUS := 10.0
 
-# Núcleo central y puentes que conectan con los carriles.
-const CORE_RADIUS := 12.0
-const BRIDGE_ENDS := [Vector3(-50, 0, -15), Vector3(-15, 0, -50), Vector3(15, 0, 50), Vector3(50, 0, 15)]
-const BRIDGE_WIDTH := 5.0
+# Columna central, de arriba a abajo: zona de pelea, guarida de jefe, zona de pelea,
+# arena (coliseo: pelea del mid al inicio y luego el jefe final), y lo mismo espejado.
+const FIGHT_ZONES := [Vector3(0, 0, -53), Vector3(0, 0, -27), Vector3(0, 0, 27), Vector3(0, 0, 53)]
+const FIGHT_ZONE_HALF := Vector2(9.0, 4.5)
+const BOSS_LAIRS := [Vector3(0, 0, -40), Vector3(0, 0, 40)]
+const BOSS_LAIR_RADIUS := 5.5
+const ARENA_RADIUS := 19.0
 
 const RESPAWN_TIME := 6.0
 const FOUNTAIN_HEAL := 0.12 # fracción de vida por segundo dentro de la base propia
@@ -69,15 +84,21 @@ const HEROES := {
 	},
 }
 
-# Torres (titanes de carril) y colosos. Posiciones espejadas entre equipos.
-# Un coloso es invulnerable mientras sus dos torres sigan en pie.
+# Torres (titanes de carril, una por carril y equipo) y colosos. Posiciones espejadas (x -> -x).
+# Un coloso es invulnerable mientras le quede alguna torre en pie.
 const STRUCTURES := [
-	{"id": "TorreAzulTop", "team": 0, "kind": "torre", "lane": 0, "pos": Vector3(-50, 0, 15)},
-	{"id": "TorreAzulBot", "team": 0, "kind": "torre", "lane": 1, "pos": Vector3(-15, 0, 50)},
-	{"id": "TorreRojaTop", "team": 1, "kind": "torre", "lane": 0, "pos": Vector3(15, 0, -50)},
-	{"id": "TorreRojaBot", "team": 1, "kind": "torre", "lane": 1, "pos": Vector3(50, 0, -15)},
-	{"id": "ColosoAzul", "team": 0, "kind": "coloso", "lane": -1, "pos": Vector3(-50, 0, 50)},
-	{"id": "ColosoRojo", "team": 1, "kind": "coloso", "lane": -1, "pos": Vector3(50, 0, -50)},
+	{"id": "TorreAzul0", "team": 0, "kind": "torre", "lane": 0, "pos": Vector3(66, 0, -38)},
+	{"id": "TorreAzul1", "team": 0, "kind": "torre", "lane": 1, "pos": Vector3(50, 0, -21.5)},
+	{"id": "TorreAzul2", "team": 0, "kind": "torre", "lane": 2, "pos": Vector3(52, 0, 0)},
+	{"id": "TorreAzul3", "team": 0, "kind": "torre", "lane": 3, "pos": Vector3(50, 0, 21.5)},
+	{"id": "TorreAzul4", "team": 0, "kind": "torre", "lane": 4, "pos": Vector3(66, 0, 38)},
+	{"id": "TorreRoja0", "team": 1, "kind": "torre", "lane": 0, "pos": Vector3(-66, 0, -38)},
+	{"id": "TorreRoja1", "team": 1, "kind": "torre", "lane": 1, "pos": Vector3(-50, 0, -21.5)},
+	{"id": "TorreRoja2", "team": 1, "kind": "torre", "lane": 2, "pos": Vector3(-52, 0, 0)},
+	{"id": "TorreRoja3", "team": 1, "kind": "torre", "lane": 3, "pos": Vector3(-50, 0, 21.5)},
+	{"id": "TorreRoja4", "team": 1, "kind": "torre", "lane": 4, "pos": Vector3(-66, 0, 38)},
+	{"id": "ColosoAzul", "team": 0, "kind": "coloso", "lane": -1, "pos": Vector3(85, 0, 0)},
+	{"id": "ColosoRojo", "team": 1, "kind": "coloso", "lane": -1, "pos": Vector3(-85, 0, 0)},
 ]
 
 const STRUCTURE_STATS := {

@@ -32,7 +32,7 @@ func _run() -> void:
 	for h in [d, f]:
 		h.is_bot = false
 		h.order_stop() # el bot pudo haber dejado una ruta a medias
-	d.position = Vector3(-50, 0, 0); f.position = Vector3(-50, 0, -10)
+	d.position = Vector3(0, 0, 0); f.position = Vector3(-10, 0, 0)
 	check(d.team != f.team, "equipos distintos")
 
 	# Disparo perforante golpea.
@@ -42,7 +42,7 @@ func _run() -> void:
 	check(d.hp <= hp0 - 159.0, "Disparo Perforante hace 160 (%.0f -> %.0f)" % [hp0, d.hp])
 
 	# Guardia refleja bloquea la red (cc) y aturde al francotirador.
-	d.position = Vector3(-50, 0, -4); f.position = Vector3(-50, 0, -10)
+	d.position = Vector3(-4, 0, 0); f.position = Vector3(-10, 0, 0)
 	hp0 = d.hp
 	d.try_cast(1, f.position)
 	f.try_cast(2, d.position)
@@ -52,10 +52,10 @@ func _run() -> void:
 	await wait(1.2)
 
 	# Trampa inmoviliza.
-	f.position = Vector3(-50, 0, -20); d.position = Vector3(-50, 0, 0)
+	f.position = Vector3(-20, 0, 0); d.position = Vector3(0, 0, 0)
 	f.cds[1] = 0.0
-	f.try_cast(1, Vector3(-50, 0, -14))
-	d.order_move(Vector3(-50, 0, -25))
+	f.try_cast(1, Vector3(-14, 0, 0))
+	d.order_move(Vector3(-25, 0, 0))
 	var rooted := false
 	for i in 30:
 		await wait(0.1)
@@ -66,13 +66,13 @@ func _run() -> void:
 	await wait(1.6)
 
 	# Estocada desplaza.
-	d.order_stop(); d.position = Vector3(-50, 0, 10)
+	d.order_stop(); d.position = Vector3(10, 0, 0)
 	var p0: Vector3 = d.position
-	d.try_cast(0, Vector3(-50, 0, 30))
+	d.try_cast(0, Vector3(30, 0, 0))
 	check(d.position.distance_to(p0) > 5.0, "Estocada de Plasma desplaza ~6 m")
 
 	# Duelo: 4 golpes curan.
-	d.position = Vector3(-50, 0, 0); f.position = Vector3(-50, 0, 2)
+	d.position = Vector3(0, 0, 0); f.position = Vector3(2, 0, 0)
 	d.hp = 500.0
 	f.hp = f.max_hp
 	d.try_cast(3, f.position)
@@ -83,8 +83,8 @@ func _run() -> void:
 
 	# Disparo orbital persigue.
 	d.hp = d.max_hp
-	f.position = Vector3(-50, 0, -30); d.position = Vector3(-50, 0, 5)
-	d.order_move(Vector3(-50, 0, 15))
+	f.position = Vector3(-30, 0, 0); d.position = Vector3(5, 0, 0)
+	d.order_move(Vector3(15, 0, 0))
 	hp0 = d.hp
 	f.try_cast(3, d.position)
 	await wait(3.0)

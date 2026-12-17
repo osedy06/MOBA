@@ -34,8 +34,8 @@ static func _environment(parent: Node3D) -> void:
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.5, 0.5, 0.55)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_color = Color(0.58, 0.62, 0.66)
+	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -55,10 +55,10 @@ static func _environment(parent: Node3D) -> void:
 	env.adjustment_contrast = 1.12
 	env.adjustment_saturation = 1.08
 
-	# Niebla de altura: el vacío bajo las plataformas se pierde en bruma violeta.
+	# Niebla de altura: el valle bajo los acantilados se pierde en bruma.
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.12, 0.08, 0.2)
+	env.fog_light_color = Color(0.35, 0.4, 0.45)
 	env.fog_light_energy = 1.0
 	env.fog_density = 0.0015
 	env.fog_height = -3.0
@@ -86,11 +86,11 @@ static func _environment(parent: Node3D) -> void:
 
 
 static func _sun(parent: Node3D) -> void:
-	# Luz de "luna": fría y no muy fuerte, para que los faroles y las facciones resalten.
+	# Sol de tarde, cálido, como el mapa de fantasía de referencia.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-58, 35, 0)
-	sun.light_color = Color(0.86, 0.88, 1.0)
-	sun.light_energy = 1.0
+	sun.light_color = Color(1.0, 0.93, 0.82)
+	sun.light_energy = 1.5
 	sun.light_volumetric_fog_energy = 0.25
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 140.0

@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Interfaz de la partida: marcador, vida, habilidades, muertes y victoria.
 
 const GD := preload("res://scripts/game_data.gd")
+const MinimapScript := preload("res://scripts/minimap.gd")
 
 var game: Node
 
@@ -16,6 +17,7 @@ var _passive: Label
 var _feed: VBoxContainer
 var _end_panel: PanelContainer
 var _end_label: Label
+var minimap: Control
 
 
 func _ready() -> void:
@@ -88,7 +90,7 @@ func _ready() -> void:
 		_ability_labels.append(l)
 
 	var help := _label(13)
-	help.text = "Clic derecho: mover / atacar\nQ W E R: habilidades (al mouse)\nS: parar   Y: fijar cámara\nEspacio: centrar   Rueda: zoom\nFlechas/bordes: mover cámara"
+	help.text = "Clic derecho: mover / atacar (sostenido: seguir el mouse)\nQ W E R: habilidades (al mouse)   S: parar\nY: fijar cámara   Espacio: centrar en tu héroe\nBordes, flechas o rueda presionada: mover cámara\nRueda: zoom   Minimapa: clic izq. cámara, der. mover"
 	help.modulate = Color(1, 1, 1, 0.7)
 	help.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	help.offset_left = 16
@@ -119,7 +121,16 @@ func _ready() -> void:
 	end_box.add_child(btn)
 	root.add_child(_end_panel)
 
+	minimap = MinimapScript.new()
+	minimap.game = game
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	minimap.offset_left = -316
+	minimap.offset_top = -226
+	minimap.offset_right = -16
+	minimap.offset_bottom = -16
+
 	_ignore_mouse(root)
+	root.add_child(minimap)
 	btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_end_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -143,11 +154,11 @@ func _process(_delta: float) -> void:
 	if game == null:
 		return
 	_score.text = "AZUL  %d   —   %d  ROJO" % [game.score[0], game.score[1]]
-	var parts := []
+	var towers := [0, 0]
 	for s in get_tree().get_nodes_in_group("structures"):
-		var state := "caída" if s.destroyed else ("escudo" if s.is_invulnerable() else "%d" % int(s.hp))
-		parts.append("%s: %s" % [s.name, state])
-	_towers.text = "   ".join(parts)
+		if s.kind == "torre" and not s.destroyed:
+			towers[s.team] += 1
+	_towers.text = "Torres en pie:  Azul %d / %d   —   Rojo %d / %d" % [towers[0], GD.LANE_COUNT, towers[1], GD.LANE_COUNT]
 
 	var h: Node = game.local_hero
 	if h == null or not is_instance_valid(h):
