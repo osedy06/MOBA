@@ -50,6 +50,8 @@ func _build_visual() -> void:
 	add_child(_visual)
 	var stone := V.mat(Color(0.28, 0.28, 0.33))
 	var glow := V.mat(c, 3.0)
+	if _load_model():
+		return
 	if kind == "torre":
 		V.cylinder(_visual, 2.0, 0.8, stone, Vector3(0, 0.4, 0))
 		V.cylinder(_visual, 0.9, 4.0, stone, Vector3(0, 2.8, 0), 0.6)
@@ -116,6 +118,37 @@ func _build_visual() -> void:
 		_bar.position = Vector3(0, 18.5, 0)
 	add_child(_bar)
 	_bar.set_ratio(1.0)
+
+
+## Modelo hecho en Blender (tools/blender/modelos.py -> assets/modelos/*.glb).
+## Si no está, se usa la versión en bloques de arriba.
+func _load_model() -> bool:
+	var path := "res://assets/modelos/%s_%s.glb" % [kind, "azul" if team == 0 else "rojo"]
+	if not ResourceLoader.exists(path):
+		return false
+	var scene: PackedScene = load(path)
+	if scene == null:
+		return false
+	var model := scene.instantiate()
+	_visual.add_child(model)
+	# Los vacíos "fuego..." del modelo marcan dónde van las llamas.
+	for n in model.find_children("fuego*", "Node3D", true, false):
+		Amb.fire(n, Vector3.ZERO, 1.6 if kind == "coloso" else 1.0)
+	var c: Color = GD.TEAM_COLORS[team]
+	if kind == "torre":
+		_muzzle_y = 5.6
+		_bar = V.HpBar.new(3.0, c)
+		_bar.position = Vector3(0, 7.8, 0)
+	else:
+		_visual.rotation.y = atan2(-position.x, -position.z)
+		_muzzle_y = 10.3
+		var sh_mat := V.mat(Color(c, 0.15), 1.5, true)
+		_shield = V.sphere(self, 9.0, sh_mat, Vector3(0, 6.5, 0))
+		_bar = V.HpBar.new(5.0, c)
+		_bar.position = Vector3(0, 17.0, 0)
+	add_child(_bar)
+	_bar.set_ratio(1.0)
+	return true
 
 
 func is_invulnerable() -> bool:

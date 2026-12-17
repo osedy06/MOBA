@@ -1,0 +1,287 @@
+"""Modelos de torres y Colosos para Singularidad: Guerra de Mundos.
+
+Se corre dentro de Blender (5.1+), por ejemplo:
+  - en Claude Desktop con el conector de Blender: "corre tools/blender/modelos.py"
+  - en Blender: pestaña Scripting > abrir este archivo > Run Script
+  - por consola: blender -b -P tools/blender/modelos.py
+  - o con el módulo bpy de pip: python tools/blender/modelos.py
+
+Crea 4 modelos y los exporta como .glb a assets/modelos/ (al lado del proyecto):
+  torre_azul, torre_roja, coloso_azul, coloso_rojo
+Todo se arma con piezas simples (cajas, cilindros, conos) con bisel, sin texturas.
+El frente de cada modelo mira hacia -Y de Blender (en Godot queda hacia +Z).
+Los objetos vacíos que se llaman "fuego..." marcan dónde Godot pone llamas.
+
+Para cambiar un modelo: edita la función torre() o coloso() y vuelve a correr el script.
+Medidas en metros. La torre dispara desde el cristal (5.6 m) y el Coloso mide ~15 m.
+"""
+import math
+import os
+import sys
+
+import bpy
+
+# Carpeta de salida: assets/modelos del proyecto (dos niveles arriba de este archivo).
+try:
+    _AQUI = os.path.dirname(os.path.abspath(__file__))
+except NameError:
+    _AQUI = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else os.getcwd()
+SALIDA = os.path.normpath(os.path.join(_AQUI, "..", "..", "assets", "modelos"))
+if "--salida" in sys.argv:
+    SALIDA = sys.argv[sys.argv.index("--salida") + 1]
+
+# Paletas por facción.
+FACCIONES = {
+    "azul": {  # Aethel-Prime, cuántico
+        "armadura": (0.10, 0.11, 0.24),
+        "placa": (0.22, 0.24, 0.45),
+        "detalle": (0.85, 0.65, 0.25),
+        "brillo": (0.30, 0.80, 1.00),
+        "fuerza": 3.0,
+    },
+    "rojo": {  # Ignis-V, forja
+        "armadura": (0.09, 0.07, 0.07),
+        "placa": (0.25, 0.10, 0.07),
+        "detalle": (0.55, 0.45, 0.40),
+        "brillo": (1.00, 0.42, 0.08),
+        "fuerza": 3.5,
+    },
+}
+
+
+# ------------------------------------------------------------------ utilidades
+
+def limpiar():
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob, do_unlink=True)
+    for coll in (bpy.data.meshes, bpy.data.materials):
+        for item in list(coll):
+            if item.users == 0:
+                coll.remove(item)
+
+
+def material(nombre, color, metal=0.8, rugosidad=0.35, brillo=None, fuerza=0.0):
+    m = bpy.data.materials.get(nombre) or bpy.data.materials.new(nombre)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Metallic"].default_value = metal
+    bsdf.inputs["Roughness"].default_value = rugosidad
+    if brillo is not None:
+        bsdf.inputs["Emission Color"].default_value = (*brillo, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = fuerza
+    return m
+
+
+def _final(ob, mat, bisel, padre):
+    if bisel > 0.0:
+        mod = ob.modifiers.new("bisel", "BEVEL")
+        mod.width = bisel
+        mod.segments = 2
+        mod.limit_method = "ANGLE"
+    for p in ob.data.polygons:
+        p.use_smooth = False
+    ob.data.materials.append(mat)
+    if padre is not None:
+        ob.parent = padre
+    return ob
+
+
+def caja(padre, mat, tam, pos, rot=(0, 0, 0), bisel=0.05):
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=pos, rotation=[math.radians(a) for a in rot])
+    ob = bpy.context.active_object
+    ob.scale = tam
+    bpy.ops.object.transform_apply(scale=True)
+    return _final(ob, mat, bisel, padre)
+
+
+def cilindro(padre, mat, r_abajo, r_arriba, alto, pos, lados=8, rot=(0, 0, 0), bisel=0.04):
+    bpy.ops.mesh.primitive_cone_add(vertices=lados, radius1=r_abajo, radius2=r_arriba, depth=alto,
+                                    location=pos, rotation=[math.radians(a) for a in rot])
+    return _final(bpy.context.active_object, mat, bisel, padre)
+
+
+def cristal(padre, mat, r, alto, pos, rot=(0, 0, 0)):
+    """Cristal hexagonal con punta (prisma + pirámide)."""
+    raiz = vacio(padre, "cristal", pos)
+    raiz.rotation_euler = [math.radians(a) for a in rot]
+    cilindro(raiz, mat, r, r, alto * 0.6, (0, 0, alto * 0.3), lados=6, bisel=0.0)
+    cilindro(raiz, mat, r, 0.0, alto * 0.4, (0, 0, alto * 0.8), lados=6, bisel=0.0)
+    return raiz
+
+
+def vacio(padre, nombre, pos):
+    ob = bpy.data.objects.new(nombre, None)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = pos
+    if padre is not None:
+        ob.parent = padre
+    return ob
+
+
+def exportar(raiz, nombre):
+    os.makedirs(SALIDA, exist_ok=True)
+    bpy.ops.object.select_all(action="DESELECT")
+    raiz.select_set(True)
+    for ob in raiz.children_recursive:
+        ob.select_set(True)
+    ruta = os.path.join(SALIDA, nombre + ".glb")
+    bpy.ops.export_scene.gltf(filepath=ruta, export_format="GLB", use_selection=True,
+                              export_apply=True, export_yup=True)
+    print("exportado", ruta)
+
+
+# ------------------------------------------------------------------ torre
+
+def torre(faccion):
+    f = FACCIONES[faccion]
+    arm = material(f"torre_{faccion}_armadura", f["armadura"], 0.85, 0.35)
+    placa = material(f"torre_{faccion}_placa", f["placa"], 0.7, 0.45)
+    det = material(f"torre_{faccion}_detalle", f["detalle"], 1.0, 0.25)
+    glow = material(f"torre_{faccion}_brillo", f["brillo"], 0.0, 0.2, f["brillo"], f["fuerza"])
+    raiz = vacio(None, f"torre_{faccion}", (0, 0, 0))
+
+    # Pedestal octogonal escalonado.
+    cilindro(raiz, arm, 2.1, 1.9, 0.5, (0, 0, 0.25))
+    cilindro(raiz, placa, 1.75, 1.6, 0.4, (0, 0, 0.7))
+    cilindro(raiz, glow, 1.95, 1.95, 0.08, (0, 0, 0.52), bisel=0.0)  # franja entre escalones
+    # Columna que se afina, con anillos.
+    cilindro(raiz, arm, 0.95, 0.6, 3.6, (0, 0, 2.7))
+    for z in (1.6, 2.6, 3.6):
+        cilindro(raiz, det, 0.88 - (z - 1.6) * 0.1, 0.84 - (z - 1.6) * 0.1, 0.12, (0, 0, z))
+    # Aletas de soporte.
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        caja(raiz, placa, (0.25, 1.1, 2.6), (math.cos(a) * 0.95, math.sin(a) * 0.95, 1.9),
+             rot=(0, 0, math.degrees(a) + 90))
+        caja(raiz, glow, (0.05, 0.5, 1.4), (math.cos(a) * 1.5, math.sin(a) * 1.5, 1.8),
+             rot=(0, 0, math.degrees(a) + 90), bisel=0.0)
+    # Garras que sostienen el cristal.
+    cilindro(raiz, det, 0.75, 0.9, 0.3, (0, 0, 4.6))
+    for k in range(3):
+        a = math.radians(120 * k)
+        g = caja(raiz, arm, (0.2, 0.35, 1.0), (math.cos(a) * 0.5, math.sin(a) * 0.5, 5.05), bisel=0.03)
+        g.rotation_euler = (math.sin(a) * math.radians(-10), math.cos(a) * math.radians(10), 0)
+    # Cristal o núcleo de forja a 5.6 m.
+    if faccion == "azul":
+        cristal(raiz, glow, 0.42, 2.0, (0, 0, 4.7))
+        for k in range(3):
+            a = math.radians(60 + 120 * k)
+            cristal(raiz, glow, 0.16, 0.9, (math.cos(a) * 0.5, math.sin(a) * 0.5, 4.7),
+                    rot=(math.sin(a) * -25, math.cos(a) * 25, 0))
+    else:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.6, location=(0, 0, 5.6))
+        _final(bpy.context.active_object, glow, 0.0, raiz)
+        for k in range(4):
+            a = math.radians(90 * k)
+            cilindro(raiz, arm, 0.16, 0.0, 1.2, (math.cos(a) * 0.55, math.sin(a) * 0.55, 6.2),
+                     lados=5, rot=(math.sin(a) * -30, math.cos(a) * 30, 0), bisel=0.0)
+        vacio(raiz, "fuego_cima", (0, 0, 6.1))
+    exportar(raiz, f"torre_{faccion}")
+
+
+# ------------------------------------------------------------------ coloso
+
+def coloso(faccion):
+    f = FACCIONES[faccion]
+    arm = material(f"coloso_{faccion}_armadura", f["armadura"], 0.85, 0.35)
+    placa = material(f"coloso_{faccion}_placa", f["placa"], 0.7, 0.4)
+    det = material(f"coloso_{faccion}_detalle", f["detalle"], 1.0, 0.25)
+    glow = material(f"coloso_{faccion}_brillo", f["brillo"], 0.0, 0.2, f["brillo"], f["fuerza"])
+    piedra = material("pedestal_piedra", (0.2, 0.2, 0.22), 0.2, 0.8)
+    raiz = vacio(None, f"coloso_{faccion}", (0, 0, 0))
+    azul = faccion == "azul"
+
+    # Pedestal (mismo tamaño que el de colisión del juego: radio 4.5).
+    cilindro(raiz, piedra, 4.6, 4.3, 0.8, (0, 0, 0.4), lados=16)
+    cilindro(raiz, arm, 4.0, 3.7, 0.5, (0, 0, 1.05), lados=16)
+    cilindro(raiz, glow, 4.45, 4.45, 0.08, (0, 0, 0.82), lados=32, bisel=0.0)  # franja del pedestal
+    for k in range(8):
+        a = math.radians(22.5 + 45 * k)
+        caja(raiz, det, (0.5, 0.9, 0.7), (math.cos(a) * 4.1, math.sin(a) * 4.1, 1.0),
+             rot=(0, 0, math.degrees(a)))
+
+    base = 1.3
+    # Piernas: muslo, rodillera, espinilla, pie.
+    for s in (-1, 1):
+        x = s * 1.25
+        caja(raiz, arm, (1.2, 1.3, 1.0), (x, 0.1, base + 0.5))  # pie
+        caja(raiz, placa, (1.0, 1.0, 2.6), (x, 0, base + 2.1))  # espinilla
+        caja(raiz, det, (0.9, 0.5, 0.7), (x, -0.55, base + 3.4))  # rodillera
+        caja(raiz, arm, (1.2, 1.2, 2.4), (x, 0, base + 4.6))  # muslo
+        caja(raiz, glow, (0.08, 0.05, 1.6), (x, -0.62, base + 2.2), bisel=0.0)
+    # Cadera y cinturón.
+    caja(raiz, arm, (3.4, 1.6, 1.0), (0, 0, base + 6.0))
+    caja(raiz, det, (3.6, 1.7, 0.3), (0, 0, base + 6.45))
+    caja(raiz, placa, (1.0, 0.2, 1.4), (0, -0.85, base + 5.6))  # faldón
+    # Torso que se ensancha hacia arriba.
+    cilindro(raiz, arm, 1.6, 2.4, 3.6, (0, 0, base + 8.3), lados=6)
+    caja(raiz, placa, (3.6, 1.0, 2.0), (0, -0.9, base + 9.0))  # pectoral
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.55, location=(0, -1.45, base + 9.0))
+    _final(bpy.context.active_object, glow, 0.0, raiz)  # núcleo del pecho
+    caja(raiz, glow, (2.6, 0.05, 0.08), (0, -1.42, base + 8.0), bisel=0.0)
+    # Hombreras grandes.
+    for s in (-1, 1):
+        cilindro(raiz, placa, 1.3, 0.9, 1.4, (s * 2.7, 0, base + 10.3), lados=6, rot=(0, s * -20, 0))
+        caja(raiz, det, (1.6, 1.7, 0.25), (s * 2.9, 0, base + 9.6), rot=(0, s * -20, 0))
+        # Brazo: superior, codo, antebrazo, mano.
+        caja(raiz, arm, (0.9, 0.9, 2.2), (s * 3.1, 0, base + 8.3))
+        cilindro(raiz, det, 0.55, 0.55, 0.6, (s * 3.1, 0, base + 7.0), lados=8, rot=(90, 0, 0))
+        caja(raiz, placa, (1.1, 1.1, 2.2), (s * 3.15, -0.5, base + 6.0), rot=(25, 0, 0))
+        caja(raiz, arm, (0.9, 1.0, 0.9), (s * 3.2, -1.1, base + 4.8))
+        caja(raiz, glow, (0.05, 0.08, 1.6), (s * 3.75, -0.5, base + 6.0), rot=(25, 0, 0), bisel=0.0)
+    # Cabeza con yelmo y visor.
+    caja(raiz, arm, (1.3, 1.3, 1.5), (0, -0.1, base + 11.2))
+    caja(raiz, glow, (1.0, 0.05, 0.22), (0, -0.78, base + 11.35), bisel=0.0)
+    caja(raiz, placa, (1.5, 0.5, 0.5), (0, -0.55, base + 10.6))  # mandíbula
+    # Espada en la mano derecha, apuntando al suelo hacia adelante.
+    espada = vacio(raiz, "espada", (3.2, -1.4, base + 4.8))
+    espada.rotation_euler = (math.radians(-25), 0, 0)
+    caja(espada, det, (0.3, 0.3, 1.2), (0, 0, 0.1))  # mango
+    caja(espada, det, (1.4, 0.4, 0.25), (0, 0, -0.55))  # guarda
+    caja(espada, glow if azul else placa, (0.6, 0.12, 5.0), (0, 0, -3.2), bisel=0.02)
+    caja(espada, glow, (0.08, 0.14, 4.6), (0, 0, -3.1), bisel=0.0)
+    cilindro(espada, glow if azul else placa, 0.42, 0.0, 0.9, (0, 0, -6.1), lados=4, rot=(180, 0, 45), bisel=0.0)
+
+    if azul:
+        # Cristales cuánticos: corona, hombros y espalda.
+        for k in range(5):
+            a = (k - 2) * 22
+            cristal(raiz, glow, 0.18 if k % 2 else 0.25, 1.4 if k == 2 else 1.0,
+                    (math.sin(math.radians(a)) * 0.5, 0, base + 11.9), rot=(0, a, 0))
+        for s in (-1, 1):
+            for k in range(3):
+                cristal(raiz, glow, 0.3 - k * 0.06, 2.2 - k * 0.5,
+                        (s * (2.4 + k * 0.45), 0.2 + k * 0.2, base + 10.9),
+                        rot=(-10 + k * 12, s * (20 + k * 15), 0))
+        for k in range(3):
+            cristal(raiz, glow, 0.35, 2.6 - k * 0.4, ((k - 1) * 0.9, 1.3, base + 9.5),
+                    rot=(35, (k - 1) * 20, 0))
+    else:
+        # Forja: cuernos, púas, grietas de lava y puntos de fuego.
+        for s in (-1, 1):
+            cilindro(raiz, det, 0.28, 0.0, 2.2, (s * 0.75, 0, base + 12.3), lados=6,
+                     rot=(0, s * -35, 0), bisel=0.0)
+            for k in range(3):
+                cilindro(raiz, arm, 0.3, 0.0, 1.6 - k * 0.3, (s * (2.2 + k * 0.5), 0, base + 11.2),
+                         lados=5, rot=(0, s * (-25 - k * 15), 0), bisel=0.0)
+            caja(raiz, glow, (0.06, 0.06, 2.4), (s * 0.7, -1.42, base + 9.0), rot=(0, s * 25, 0), bisel=0.0)
+            vacio(raiz, f"fuego_hombro_{'d' if s > 0 else 'i'}", (s * 2.7, 0, base + 11.1))
+        vacio(raiz, "fuego_cabeza", (0, 0, base + 12.2))
+        for k in range(3):
+            cilindro(raiz, arm, 0.3, 0.0, 1.8, ((k - 1) * 0.8, 1.3, base + 10.0), lados=5,
+                     rot=(40, (k - 1) * 15, 0), bisel=0.0)
+    exportar(raiz, f"coloso_{faccion}")
+
+
+def main():
+    for faccion in ("azul", "rojo"):
+        limpiar()
+        torre(faccion)
+        limpiar()
+        coloso(faccion)
+    print("listo:", SALIDA)
+
+
+if __name__ == "__main__":
+    main()
