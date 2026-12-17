@@ -452,7 +452,7 @@ func _process(delta: float) -> void:
 		cam_focus = cam_focus.lerp(local_hero.position, min(1.0, delta * 10.0))
 	cam_focus.x = clamp(cam_focus.x, -75, 75)
 	cam_focus.z = clamp(cam_focus.z, -75, 75)
-	camera.position = cam_focus + Vector3(0, 26, 15) * cam_zoom
+	camera.position = cam_focus + Vector3(0, 24, 19) * cam_zoom
 	camera.look_at(cam_focus, Vector3.UP)
 
 
