@@ -6,8 +6,8 @@ Se corre dentro de Blender (5.1+), por ejemplo:
   - por consola: blender -b -P tools/blender/modelos.py
   - o con el módulo bpy de pip: python tools/blender/modelos.py
 
-Crea 4 modelos y los exporta como .glb a assets/modelos/ (al lado del proyecto):
-  torre_azul, torre_roja, coloso_azul, coloso_rojo
+Crea los modelos y los exporta como .glb a assets/modelos/ (al lado del proyecto):
+  torre_*, coloso_*, pilon_* (azul y rojo), brasero, roca_* (azul, rojo, nucleo)
 Todo se arma con piezas simples (cajas, cilindros, conos) con bisel, sin texturas.
 El frente de cada modelo mira hacia -Y de Blender (en Godot queda hacia +Z).
 Los objetos vacíos que se llaman "fuego..." marcan dónde Godot pone llamas.
@@ -274,12 +274,267 @@ def coloso(faccion):
     exportar(raiz, f"coloso_{faccion}")
 
 
+# ------------------------------------------------------------------ pilón, brasero y roca
+
+def pilon(faccion):
+    """Pilón de energía alrededor de las bases (4.6 m). Remate: cristales (azul) o púas con fuego (rojo)."""
+    f = FACCIONES[faccion]
+    arm = material(f"pilon_{faccion}_armadura", f["armadura"], 0.85, 0.35)
+    det = material(f"pilon_{faccion}_detalle", f["detalle"], 1.0, 0.25)
+    glow = material(f"pilon_{faccion}_brillo", f["brillo"], 0.0, 0.2, f["brillo"], f["fuerza"])
+    raiz = vacio(None, f"pilon_{faccion}", (0, 0, 0))
+    cilindro(raiz, arm, 1.05, 0.85, 0.35, (0, 0, 0.175), lados=6)
+    cilindro(raiz, det, 0.8, 0.7, 0.2, (0, 0, 0.45), lados=6)
+    cilindro(raiz, arm, 0.32, 0.2, 3.2, (0, 0, 2.15), lados=6)
+    for k in range(3):
+        a = math.radians(120 * k)
+        caja(raiz, arm, (0.12, 0.5, 1.6), (math.cos(a) * 0.32, math.sin(a) * 0.32, 1.3),
+             rot=(0, 0, math.degrees(a) + 90))
+        caja(raiz, glow, (0.04, 0.04, 1.2), (math.cos(a) * 0.58, math.sin(a) * 0.58, 1.3), bisel=0.0)
+    cilindro(raiz, det, 0.45, 0.5, 0.18, (0, 0, 3.6), lados=6)
+    if faccion == "azul":
+        cristal(raiz, glow, 0.22, 1.5, (0, 0, 3.65))
+        for k in range(3):
+            a = math.radians(40 + 120 * k)
+            cristal(raiz, glow, 0.11, 0.8, (math.cos(a) * 0.25, math.sin(a) * 0.25, 3.65),
+                    rot=(math.sin(a) * -28, math.cos(a) * 28, 0))
+    else:
+        for k in range(4):
+            a = math.radians(45 + 90 * k)
+            cilindro(raiz, arm, 0.1, 0.0, 0.9, (math.cos(a) * 0.32, math.sin(a) * 0.32, 4.05), lados=4,
+                     rot=(math.sin(a) * -25, math.cos(a) * 25, 0), bisel=0.0)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.24, location=(0, 0, 3.85))
+        _final(bpy.context.active_object, glow, 0.0, raiz)
+        vacio(raiz, "fuego_cima", (0, 0, 3.95))
+    exportar(raiz, f"pilon_{faccion}")
+
+
+def brasero():
+    """Brasero del Núcleo de Singularidad (1.3 m), con fuego arriba."""
+    arm = material("brasero_armadura", (0.12, 0.11, 0.12), 0.85, 0.35)
+    det = material("brasero_detalle", (0.75, 0.55, 0.25), 1.0, 0.25)
+    glow = material("brasero_brasas", (1.0, 0.45, 0.12), 0.0, 0.3, (1.0, 0.45, 0.12), 4.0)
+    raiz = vacio(None, "brasero", (0, 0, 0))
+    cilindro(raiz, arm, 0.45, 0.35, 0.2, (0, 0, 0.1), lados=8)
+    cilindro(raiz, arm, 0.18, 0.14, 0.7, (0, 0, 0.55), lados=8)
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        caja(raiz, det, (0.06, 0.35, 0.6), (math.cos(a) * 0.2, math.sin(a) * 0.2, 0.5),
+             rot=(0, 0, math.degrees(a) + 90), bisel=0.02)
+    cilindro(raiz, det, 0.25, 0.6, 0.35, (0, 0, 1.05), lados=8)
+    cilindro(raiz, glow, 0.52, 0.52, 0.06, (0, 0, 1.2), lados=8, bisel=0.0)
+    for k in range(8):
+        a = math.radians(22.5 + 45 * k)
+        cilindro(raiz, arm, 0.07, 0.0, 0.3, (math.cos(a) * 0.58, math.sin(a) * 0.58, 1.32), lados=4, bisel=0.0)
+    vacio(raiz, "fuego", (0, 0, 1.25))
+    exportar(raiz, "brasero")
+
+
+def roca(variante):
+    """Roca con cristales de radio ~1 (el juego la escala al tamaño del obstáculo).
+    Los objetos de roca se llaman "roca..." para que Godot les ponga su material con vetas."""
+    colores = {"azul": (0.30, 0.80, 1.00), "rojo": (1.00, 0.45, 0.12), "nucleo": (0.65, 0.40, 1.00)}
+    c = colores[variante]
+    piedra = material("roca_piedra", (0.16, 0.15, 0.17), 0.1, 0.9)
+    glow = material(f"roca_{variante}_cristal", c, 0.0, 0.15, c, 3.0)
+    raiz = vacio(None, f"roca_{variante}", (0, 0, 0))
+    tex = bpy.data.textures.get("roca_ruido") or bpy.data.textures.new("roca_ruido", "CLOUDS")
+    tex.noise_scale = 0.45
+    piezas = [((0, 0, 0.35), 0.85, (1.0, 1.0, 0.8)), ((0.55, 0.3, 0.2), 0.5, (1.0, 0.9, 0.8)),
+              ((-0.5, 0.35, 0.2), 0.45, (0.9, 1.0, 0.9)), ((0.1, -0.6, 0.15), 0.42, (1.0, 1.0, 0.7))]
+    for i, (pos, r, esc) in enumerate(piezas):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r, location=pos)
+        ob = bpy.context.active_object
+        ob.name = f"roca_{i}"
+        ob.scale = esc
+        d = ob.modifiers.new("ruido", "DISPLACE")
+        d.texture = tex
+        d.strength = 0.25 * r
+        _final(ob, piedra, 0.0, raiz)
+    alturas = [1.6, 1.2, 1.0, 0.8, 0.7, 0.9]
+    for k, h in enumerate(alturas):
+        a = math.radians(30 + 60 * k + (k % 2) * 17)
+        d = 0.15 + (k % 3) * 0.2
+        cristal(raiz, glow, 0.09 + h * 0.08, h, (math.cos(a) * d, math.sin(a) * d, 0.55),
+                rot=(math.sin(a) * -(15 + k * 5), math.cos(a) * (15 + k * 5), 0))
+    exportar(raiz, f"roca_{variante}")
+
+
+# ------------------------------------------------------------------ Coloso Cuántico (versión detallada)
+
+def _esfera(padre, mat, r, pos, esc=(1, 1, 1), rot=(0, 0, 0), sub=2, nombre=None):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=r, location=pos,
+                                         rotation=[math.radians(a) for a in rot])
+    ob = bpy.context.active_object
+    ob.scale = esc
+    bpy.ops.object.transform_apply(scale=True)
+    if nombre:
+        ob.name = nombre
+    ob = _final(ob, mat, 0.0, padre)
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    return ob
+
+
+def _aro(padre, mat, r, grosor, pos, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=grosor, major_segments=32, minor_segments=6,
+                                     location=pos, rotation=[math.radians(a) for a in rot])
+    return _final(bpy.context.active_object, mat, 0.0, padre)
+
+
+def _pivote(padre, pos, rot):
+    v = vacio(padre, "pivote", pos)
+    v.rotation_euler = [math.radians(a) for a in rot]
+    return v
+
+
+def _racimo(padre, mat, pos, n, alto, r, abre=25.0, giro=0.0):
+    """Racimo de cristales que salen de un punto, abiertos en abanico."""
+    for k in range(n):
+        a = giro + 360.0 * k / n
+        inc = abre * (0.6 + 0.4 * ((k * 7) % 3) / 2.0)
+        h = alto * (1.0 if k == 0 else 0.55 + 0.15 * (k % 3))
+        rr = r * (1.0 if k == 0 else 0.7)
+        if k == 0:
+            cristal(padre, mat, rr, h, pos)
+        else:
+            cristal(padre, mat, rr, h, pos,
+                    rot=(math.sin(math.radians(a)) * -inc, math.cos(math.radians(a)) * inc, a))
+
+
+def coloso_cuantico():
+    arm = material("cc_armadura", (0.14, 0.11, 0.36), 0.85, 0.3)
+    placa = material("cc_placa", (0.30, 0.26, 0.62), 0.8, 0.35)
+    oro = material("cc_oro", (1.0, 0.68, 0.22), 1.0, 0.25)
+    oscuro = material("cc_oscuro", (0.05, 0.05, 0.09), 0.7, 0.5)
+    glow = material("cc_brillo", (0.25, 0.85, 1.0), 0.0, 0.2, (0.25, 0.85, 1.0), 3.5)
+    crist = material("cc_cristal", (0.55, 0.85, 1.0), 0.0, 0.1, (0.35, 0.7, 1.0), 1.6)
+    portal = material("cc_portal", (0.1, 0.3, 1.0), 0.0, 0.3, (0.15, 0.45, 1.0), 1.8)
+    piedra = material("pedestal_piedra", (0.2, 0.2, 0.24), 0.4, 0.6)
+    raiz = vacio(None, "coloso_azul", (0, 0, 0))
+
+    # --- Pedestal con portal
+    cilindro(raiz, piedra, 4.6, 4.4, 0.6, (0, 0, 0.3), lados=24)
+    cilindro(raiz, arm, 4.2, 4.0, 0.35, (0, 0, 0.78), lados=24)
+    _aro(raiz, oro, 4.1, 0.08, (0, 0, 0.96))
+    cilindro(raiz, portal, 3.2, 3.2, 0.05, (0, 0, 0.97), lados=48, bisel=0.0)
+    for r in (2.5, 1.7, 0.9):
+        _aro(raiz, glow, r, 0.05, (0, 0, 1.0))
+    for k in range(12):
+        a = math.radians(15 + 30 * k)
+        caja(raiz, oro if k % 2 else arm, (0.45, 0.8, 0.5), (math.cos(a) * 4.25, math.sin(a) * 4.25, 1.0),
+             rot=(0, 0, math.degrees(a)), bisel=0.06)
+        if k % 3 == 0:
+            cristal(raiz, crist, 0.22, 1.4, (math.cos(a) * 4.0, math.sin(a) * 4.0, 1.1),
+                    rot=(math.sin(a) * -15, math.cos(a) * 15, 0))
+    b = 1.0  # altura de los pies
+
+    # --- Piernas (postura abierta)
+    for s in (-1, 1):
+        x = s * 1.35
+        caja(raiz, arm, (1.0, 1.5, 0.55), (x, -0.25, b + 0.28), bisel=0.12)  # pie
+        cilindro(raiz, placa, 0.45, 0.0, 0.7, (x, -1.05, b + 0.3), lados=4, rot=(90, 45, 0), bisel=0.0)
+        cilindro(raiz, arm, 0.5, 0.75, 2.6, (x, 0, b + 1.85), lados=8, bisel=0.08)  # greba
+        caja(raiz, placa, (0.85, 0.4, 2.2), (x, -0.55, b + 1.9), bisel=0.12)
+        caja(raiz, glow, (0.08, 0.05, 1.4), (x, -0.77, b + 1.9), bisel=0.0)
+        _aro(raiz, oro, 0.72, 0.07, (x, 0, b + 3.05))
+        _esfera(raiz, oro, 0.55, (x, -0.35, b + 3.35), esc=(1, 0.8, 1))  # rodilla
+        cristal(raiz, crist, 0.12, 0.6, (x, -0.7, b + 3.4), rot=(-60, 0, 0))
+        cilindro(raiz, arm, 0.75, 0.95, 2.3, (x * 0.92, 0, b + 4.6), lados=8, bisel=0.08)  # muslo
+        caja(raiz, placa, (0.4, 1.1, 1.8), (x * 1.35, 0, b + 4.7), rot=(0, s * 8, 0), bisel=0.1)
+
+    # --- Cadera y faldones
+    caja(raiz, arm, (3.0, 1.7, 0.9), (0, 0, b + 6.0), bisel=0.15)
+    _aro(raiz, oro, 1.55, 0.1, (0, 0, b + 6.45), rot=(0, 0, 0))
+    for k, (px, ang) in enumerate(((-0.75, 8), (0.0, 0), (0.75, -8))):
+        caja(raiz, placa, (0.75, 0.18, 1.6), (px, -0.95, b + 5.5), rot=(-10, ang, 0), bisel=0.06)
+        caja(raiz, oro, (0.75, 0.2, 0.1), (px, -1.0, b + 4.75), rot=(-10, ang, 0), bisel=0.0)
+    for s in (-1, 1):
+        caja(raiz, placa, (0.2, 1.4, 1.4), (s * 1.65, 0, b + 5.6), rot=(0, s * 15, 0), bisel=0.06)
+
+    # --- Torso
+    cilindro(raiz, oscuro, 1.0, 1.2, 1.2, (0, 0, b + 6.9), lados=8)  # cintura
+    _esfera(raiz, arm, 1.0, (0, 0.05, b + 8.6), esc=(2.0, 1.25, 1.6))  # pecho
+    for s in (-1, 1):
+        _esfera(raiz, placa, 0.8, (s * 0.85, -0.55, b + 8.9), esc=(1.1, 0.7, 0.9))  # pectorales
+        caja(raiz, oro, (0.12, 0.1, 1.4), (s * 0.35, -1.05, b + 8.7), rot=(0, s * -20, 0), bisel=0.0)
+    for k in range(3):
+        caja(raiz, placa, (1.1 - k * 0.15, 0.5, 0.35), (0, -0.75, b + 7.7 - k * 0.42), bisel=0.08)  # abdomen
+    _aro(raiz, oro, 0.48, 0.09, (0, -1.15, b + 8.75), rot=(90, 0, 0))  # marco del núcleo
+    _esfera(raiz, glow, 0.38, (0, -1.15, b + 8.75), sub=2, nombre="nucleo_pecho")
+    caja(raiz, arm, (1.6, 1.2, 0.6), (0, 0.1, b + 10.15), bisel=0.15)  # gorguera
+    _aro(raiz, oro, 0.75, 0.07, (0, 0.05, b + 10.45))
+
+    # --- Cabeza: yelmo con visor en V y corona de cristales
+    _esfera(raiz, arm, 0.62, (0, -0.05, b + 11.15), esc=(0.9, 1.05, 1.15))
+    caja(raiz, placa, (0.95, 0.5, 0.55), (0, -0.5, b + 10.85), rot=(15, 0, 0), bisel=0.12)  # mentón
+    for s in (-1, 1):
+        caja(raiz, glow, (0.38, 0.05, 0.09), (s * 0.2, -0.66, b + 11.25), rot=(0, s * -18, 0), bisel=0.0)
+        cilindro(raiz, oro, 0.12, 0.0, 0.9, (s * 0.55, 0.1, b + 11.65), lados=4, rot=(10, s * -30, 0), bisel=0.0)
+    caja(raiz, oro, (0.12, 0.9, 0.12), (0, -0.15, b + 11.8), bisel=0.0)  # cresta
+    _racimo(raiz, crist, (0, 0.2, b + 11.6), 5, 1.9, 0.16, abre=30.0, giro=90.0)
+
+    # --- Hombreras enormes con cristales
+    for s in (-1, 1):
+        hx = s * 2.45
+        _esfera(raiz, placa, 1.0, (hx, 0.05, b + 10.0), esc=(1.35, 1.3, 1.0), rot=(0, s * -18, 0))
+        _esfera(raiz, arm, 0.85, (hx + s * 0.25, 0.05, b + 9.55), esc=(1.3, 1.25, 0.8), rot=(0, s * -30, 0))
+        _aro(raiz, oro, 1.05, 0.07, (hx, 0.05, b + 9.75), rot=(0, s * -18, 0))
+        _racimo(raiz, crist, (hx + s * 0.1, 0.15, b + 10.7), 6, 2.4, 0.24, abre=32.0, giro=s * 20.0)
+
+    # --- Brazos (pivote en el hombro; el brazo cuelga hacia -Z del pivote)
+    manos = {}
+    for s, rot_hombro, rot_codo in ((-1, (0, 18, 0), (-25, 0, 0)), (1, (-35, -28, 0), (-80, 0, 0))):
+        h = _pivote(raiz, (s * 2.55, 0, b + 9.4), rot_hombro)
+        cilindro(h, arm, 0.55, 0.5, 2.0, (0, 0, -1.0), lados=8)
+        caja(h, placa, (0.25, 0.9, 1.4), (s * 0.55, 0, -0.9), bisel=0.08)
+        c = _pivote(h, (0, 0, -2.05), rot_codo)
+        _esfera(c, oro, 0.45, (0, 0, 0))
+        cilindro(c, placa, 0.5, 0.7, 1.9, (0, 0, -1.0), lados=8, bisel=0.08)  # guantelete
+        _aro(c, oro, 0.62, 0.07, (0, 0, -1.6))
+        caja(c, glow, (0.06, 0.06, 1.2), (0, -0.62, -0.9), bisel=0.0)
+        cristal(c, crist, 0.12, 0.7, (s * 0.5, 0, -0.6), rot=(0, s * 70, 0))
+        mano = _pivote(c, (0, 0, -2.25), (0, 0, 0))
+        caja(mano, arm, (0.75, 0.75, 0.7), (0, 0, 0), bisel=0.12)
+        manos[s] = mano
+
+    # --- Espada de cristal en la mano derecha
+    bpy.context.view_layer.update()
+    pm = manos[1].matrix_world.translation.copy()
+    espada = _pivote(raiz, tuple(pm), (-18, 24, 0))
+    cilindro(espada, oscuro, 0.14, 0.14, 1.1, (0, 0, -0.1), lados=8)  # mango
+    caja(espada, oro, (1.6, 0.4, 0.28), (0, 0, 0.55), bisel=0.08)  # guarda
+    cristal(espada, crist, 0.18, 0.6, (0.85, 0, 0.5), rot=(0, 80, 0))
+    cristal(espada, crist, 0.18, 0.6, (-0.85, 0, 0.5), rot=(0, -80, 0))
+    hoja = cilindro(espada, crist, 0.42, 0.34, 5.2, (0, 0, 3.3), lados=6, bisel=0.0)
+    hoja.scale = (1.0, 0.35, 1.0)
+    punta = cilindro(espada, crist, 0.34, 0.0, 1.4, (0, 0, 6.6), lados=6, bisel=0.0)
+    punta.scale = (1.0, 0.35, 1.0)
+    caja(espada, glow, (0.08, 0.2, 5.6), (0, 0, 3.5), bisel=0.0)
+
+    # --- Cristales en la espalda
+    for s in (-1, 1):
+        _racimo(raiz, crist, (s * 0.9, 0.9, b + 9.6), 4, 3.0, 0.3, abre=20.0, giro=180.0 + s * 30)
+    vacio(raiz, "luz_pecho", (0, -1.6, b + 8.75))
+    exportar(raiz, "coloso_azul")
+
+
 def main():
     for faccion in ("azul", "rojo"):
         limpiar()
         torre(faccion)
         limpiar()
-        coloso(faccion)
+        if faccion == "azul":
+            coloso_cuantico()
+        else:
+            coloso(faccion)
+        limpiar()
+        pilon(faccion)
+    limpiar()
+    brasero()
+    for variante in ("azul", "rojo", "nucleo"):
+        limpiar()
+        roca(variante)
     print("listo:", SALIDA)
 
 

@@ -91,12 +91,19 @@ static func brazier(parent: Node3D, pos: Vector3, metal: Material, with_light: b
 	var n := Node3D.new()
 	n.position = pos
 	parent.add_child(n)
+	if with_light:
+		Amb.light(n, Vector3(0, 2.2, 0), FORGE, 9.0, 1.8, true)
+	var path := "res://assets/modelos/brasero.glb"
+	if ResourceLoader.exists(path):
+		var m: Node3D = load(path).instantiate()
+		n.add_child(m)
+		for f in m.find_children("fuego*", "Node3D", true, false):
+			Amb.fire(f, Vector3.ZERO, 1.0)
+		return
 	V.cylinder(n, 0.35, 1.0, metal, Vector3(0, 0.3, 0), 0.25)
 	V.cylinder(n, 0.3, 0.4, metal, Vector3(0, 0.95, 0), 0.65)
 	V.cylinder(n, 0.55, 0.06, V.mat(FORGE, 5.0), Vector3(0, 1.14, 0))
 	Amb.fire(n, Vector3(0, 1.2, 0), 1.0)
-	if with_light:
-		Amb.light(n, Vector3(0, 2.2, 0), FORGE, 9.0, 1.8, true)
 
 
 ## Remate de cada pilón de base: racimo de cristales (azul) o púas de forja (rojo).

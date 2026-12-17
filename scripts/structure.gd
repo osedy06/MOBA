@@ -142,7 +142,8 @@ func _load_model() -> bool:
 	else:
 		_visual.rotation.y = atan2(-position.x, -position.z)
 		_muzzle_y = 10.3
-		var sh_mat := V.mat(Color(c, 0.15), 1.5, true)
+		# Escudo tenue para que se vea el modelo por dentro.
+		var sh_mat := V.mat(Color(c, 0.07), 0.4, true)
 		_shield = V.sphere(self, 9.0, sh_mat, Vector3(0, 6.5, 0))
 		_bar = V.HpBar.new(5.0, c)
 		_bar.position = Vector3(0, 17.0, 0)

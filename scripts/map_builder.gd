@@ -254,6 +254,13 @@ static func _obstacle(region: Node3D, pos: Vector3, radius: float, side: int) ->
 	region.add_child(body)
 	var on_diag: bool = absf(pos.x - pos.z) < 0.5
 	var c: Color = CORE_COLOR if on_diag else (Props.QUANTUM if side == 0 else Props.FORGE)
+	var rm := model(body, "roca_" + ("nucleo" if on_diag else ("azul" if side == 0 else "rojo")))
+	if rm:
+		rm.scale = Vector3.ONE * radius
+		# Espejo: el obstáculo rojo gira igual que el azul visto desde el otro lado.
+		rm.rotation.y = (pos.x * 0.37 + pos.z * 0.61) if side == 0 else (pos.z * 0.37 + pos.x * 0.61)
+		Amb.light(body, Vector3(0, radius + 1.5, 0), c, radius * 3.0, 0.8)
+		return
 	# La misma semilla para un obstáculo y su espejo: misma forma.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(minf(pos.x, pos.z) * 131.0 + maxf(pos.x, pos.z) * 71.0 + 100000.0)
@@ -297,6 +304,9 @@ static func _base_pylons(region: Node3D) -> void:
 static func _pylon(region: Node3D, pos: Vector3, team: int) -> void:
 	var c: Color = GD.TEAM_COLORS[team]
 	var n := _solid(region, pos, 0.8, 4.0)
+	if model(n, "pilon_" + ("azul" if team == 0 else "rojo"), 0.7):
+		Amb.light(n, Vector3(0, 4.6, 0), c, 10.0, 1.1)
+		return
 	V.cylinder(n, 1.0, 0.5, _metal_mat, Vector3(0, 0.25, 0), 0.8)
 	V.cylinder(n, 0.28, 3.2, _metal_mat, Vector3(0, 2.1, 0), 0.18)
 	V.ring(n, 0.55, 0.1, V.mat(c, 2.5), Vector3(0, 1.4, 0))
@@ -315,6 +325,22 @@ static func _corner_lamp(region: Node3D, corner: Vector3) -> void:
 	V.cylinder(n, 0.6, 0.35, _metal_mat, Vector3(0, 6.2, 5.0), 0.2)
 	V.cylinder(n, 0.5, 0.06, V.mat(LAMP_COLOR, 4.0), Vector3(0, 6.0, 5.0))
 	Amb.light(n, Vector3(0, 5.6, 5.0), LAMP_COLOR, 20.0, 6.0, true)
+
+
+## Instancia un modelo de assets/modelos (hecho con tools/blender/modelos.py), o null si no está.
+## Pone fuego en los vacíos "fuego*" y el material con vetas en las mallas "roca*".
+static func model(parent: Node3D, name: String, fire_size := 1.0) -> Node3D:
+	var path := "res://assets/modelos/%s.glb" % name
+	if not ResourceLoader.exists(path):
+		return null
+	var m: Node3D = load(path).instantiate()
+	parent.add_child(m)
+	for n in m.find_children("fuego*", "Node3D", true, false):
+		Amb.fire(n, Vector3.ZERO, fire_size)
+	if _rock_mat:
+		for n in m.find_children("roca*", "MeshInstance3D", true, false):
+			n.material_override = _rock_mat
+	return m
 
 
 ## Nodo con colisión cilíndrica pequeña (postes, pilones) para que no se atraviese.
